@@ -43,9 +43,13 @@
   const centrifugePhysics = {
     angle: 0,
     angularVelocity: 0,
-    maximumAngularVelocity: 2.8,
+    controlledSpeed: 1.4,
+    minimumControlledSpeed: 0.35,
+    maximumControlledSpeed: 3.8,
+    maximumAngularVelocity: 3.8,
     angularAcceleration: 3.6,
-    angularFriction: 1.18
+    angularFriction: 1.18,
+    speedChangeRate: 0.68
   };
   const symmetrySystem = {
     axes: [
@@ -706,14 +710,71 @@
     }
   }
 
+  function updateSpeedHud() {
+    const speedValue = document.querySelector('#speed-value');
+    const speedFill = document.querySelector('#speed-fill');
+    const speedOrb = document.querySelector('.speed-orb');
+    const speedRpm = document.querySelector('#speed-rpm');
+    const directionValue = document.querySelector('#direction-value');
+    if (!speedValue || !speedFill) return;
+
+    const actualSpeed = Math.abs(centrifugePhysics.angularVelocity);
+    const normalizedSpeed = Math.max(
+      0,
+      Math.min(1, actualSpeed / centrifugePhysics.maximumControlledSpeed)
+    );
+    const ratio = centrifugePhysics.controlledSpeed / centrifugePhysics.maximumControlledSpeed;
+    let indicatorColor = '#72ddff';
+    if (ratio >= 0.88) indicatorColor = '#ff6767';
+    else if (ratio >= 0.68) indicatorColor = '#ff9c50';
+    else if (ratio >= 0.38) indicatorColor = '#78dfa4';
+
+    speedValue.textContent = actualSpeed.toFixed(1);
+    speedFill.style.width = `${normalizedSpeed * 100}%`;
+    speedFill.style.background = indicatorColor;
+    if (speedOrb) {
+      speedOrb.style.background = indicatorColor;
+      speedOrb.style.boxShadow = `0 0 10px ${indicatorColor}`;
+    }
+    if (speedRpm) {
+      const rpm = actualSpeed * 60 / (Math.PI * 2);
+      speedRpm.textContent = `${rpm.toFixed(0)} RPM`;
+    }
+    if (directionValue) {
+      directionValue.textContent = centrifugePhysics.angularVelocity > 0.001
+        ? 'CLOCKWISE'
+        : centrifugePhysics.angularVelocity < -0.001
+          ? 'COUNTERCLOCKWISE'
+          : 'STOPPED';
+    }
+  }
+
   function update(deltaTime) {
     elapsedTime += deltaTime;
+    const increaseSpeed = input.keys.has('w') || input.keys.has('ArrowUp');
+    const decreaseSpeed = input.keys.has('s') || input.keys.has('ArrowDown');
+    if (increaseSpeed !== decreaseSpeed) {
+      centrifugePhysics.controlledSpeed +=
+        (increaseSpeed ? centrifugePhysics.speedChangeRate : -centrifugePhysics.speedChangeRate) * deltaTime;
+      centrifugePhysics.controlledSpeed = Math.max(
+        centrifugePhysics.minimumControlledSpeed,
+        Math.min(centrifugePhysics.maximumControlledSpeed, centrifugePhysics.controlledSpeed)
+      );
+      centrifugePhysics.maximumAngularVelocity = centrifugePhysics.maximumControlledSpeed;
+    }
+
     const clockwise = input.keys.has('d') || input.keys.has('ArrowRight');
     const counterclockwise = input.keys.has('a') || input.keys.has('ArrowLeft');
     const inputDirection = (clockwise ? 1 : 0) - (counterclockwise ? 1 : 0);
 
     if (inputDirection !== 0) {
-      centrifugePhysics.angularVelocity += inputDirection * centrifugePhysics.angularAcceleration * deltaTime;
+      const targetVelocity = inputDirection * centrifugePhysics.controlledSpeed;
+      const velocityDifference = targetVelocity - centrifugePhysics.angularVelocity;
+      const accelerationStep = centrifugePhysics.angularAcceleration * deltaTime;
+      centrifugePhysics.angularVelocity += Math.max(
+        -accelerationStep,
+        Math.min(accelerationStep, velocityDifference)
+      );
     } else {
       const frictionStep = centrifugePhysics.angularFriction * deltaTime;
       if (Math.abs(centrifugePhysics.angularVelocity) <= frictionStep) {
@@ -728,6 +789,7 @@
       Math.min(centrifugePhysics.maximumAngularVelocity, centrifugePhysics.angularVelocity)
     );
     centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
+    updateSpeedHud();
     for (const axis of symmetrySystem.axes) {
       const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
       if (Math.abs(difference) < 0.001) {
@@ -840,6 +902,21 @@
   }
 
   const onStateAction = (event) => {
+    const actionTarget = event.target.closest('[data-action]');
+    if (actionTarget) {
+      if (actionTarget.dataset.action === 'faster') {
+        centrifugePhysics.controlledSpeed = Math.min(
+          centrifugePhysics.maximumControlledSpeed,
+          centrifugePhysics.controlledSpeed + 0.35
+        );
+      }
+      if (actionTarget.dataset.action === 'slower') {
+        centrifugePhysics.controlledSpeed = Math.max(
+          centrifugePhysics.minimumControlledSpeed,
+          centrifugePhysics.controlledSpeed - 0.35
+        );
+      }
+    }
     const target = event.target.closest('[data-state-action]');
     if (!target) return;
     handleStateAction(target.dataset.stateAction);
@@ -854,12 +931,6 @@
     }
     if (!event.repeat && key === 'e') {
       symmetrySystem.selectedIndex = (symmetrySystem.selectedIndex + 1) % symmetrySystem.axes.length;
-    }
-    if (!event.repeat && (key === 'w' || key === 'ArrowUp')) {
-      centrifugePhysics.maximumAngularVelocity = Math.min(3.8, centrifugePhysics.maximumAngularVelocity + 0.35);
-    }
-    if (!event.repeat && (key === 's' || key === 'ArrowDown')) {
-      centrifugePhysics.maximumAngularVelocity = Math.max(0.8, centrifugePhysics.maximumAngularVelocity - 0.35);
     }
     if (event.key === 'Escape' && !event.repeat) {
       if (state === GameState.PLAYING) setState(GameState.PAUSED);
