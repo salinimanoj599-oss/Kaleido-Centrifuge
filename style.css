@@ -114,6 +114,14 @@ kbd { padding: 2px 5px; border: 1px solid rgba(240,199,123,.35); border-radius: 
 .noise-caption, .target-caption { display: block; margin-top: 7px; color: #9c93a4; font-size: 8px; }
 .target-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .target-row strong { font-size: 10px; }
+.score-card { min-width: 105px; text-align: center; }
+.score-card strong { display: block; margin-top: 5px; font: 11px var(--mono); }
+.ore-count-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-top: 8px; font: 8px var(--mono); }
+.ore-count-list span { padding: 3px 4px; border: 1px solid rgba(255,255,255,.08); border-radius: 3px; }
+.ore-count-list .ruby { color: #ff4f61; }
+.ore-count-list .sapphire { color: #55a9ff; }
+.ore-count-list .emerald { color: #42d68b; }
+.ore-count-list .amethyst { color: #bd72ff; }
 .ore-swatch { width: 10px; height: 10px; display: inline-block; border-radius: 50%; background: #80d7f0; box-shadow: 0 0 10px currentColor; }
 .control-dock { position: absolute; left: 50%; bottom: 21px; display: flex; gap: 8px; transform: translateX(-50%); }
 .dock-button { min-width: 77px; height: 56px; padding: 6px 9px; border: 1px solid rgba(235,214,174,.2); border-radius: 7px; color: #e9dfd0; background: rgba(18,16,31,.8); cursor: pointer; transition: background .16s, transform .16s, border-color .16s; }

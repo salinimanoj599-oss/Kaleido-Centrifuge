@@ -39,8 +39,12 @@
                 <div class="progress-track"><span id="progress-fill"></span></div>
               </div>
               <div class="hud-card timer-card">
-                <span class="eyebrow">ELAPSED</span>
+                <span class="eyebrow">TIME LEFT</span>
                 <strong id="timer-value">00:00</strong>
+              </div>
+              <div class="hud-card score-card">
+                <span class="eyebrow">SCORE / REMAINING</span>
+                <strong><span id="score-value">0</span> / <span id="remaining-value">8</span></strong>
               </div>
             </div>
 
@@ -73,6 +77,12 @@
                 <span class="target-caption" id="target-caption">Release when aligned</span>
                 <span class="target-caption lane-progress" id="lane-progress" hidden>Lane I <strong id="lane-one-count">0</strong> · Lane II <strong id="lane-two-count">0</strong></span>
                 <span class="target-caption">ACTIVE ORE <strong id="particle-count">0 / 24</strong></span>
+                <div class="ore-count-list" aria-label="Ore collection counts">
+                  <span class="ruby">R <strong id="ruby-count">0</strong></span>
+                  <span class="sapphire">S <strong id="sapphire-count">0</strong></span>
+                  <span class="emerald">E <strong id="emerald-count">0</strong></span>
+                  <span class="amethyst">A <strong id="amethyst-count">0</strong></span>
+                </div>
               </div>
             </div>
 

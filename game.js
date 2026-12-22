@@ -90,7 +90,9 @@
   const levelOne = {
     title: 'Level 1 – First Spin',
     target: 8,
+    timeLimit: 180,
     elapsed: 0,
+    remainingTime: 180,
     active: false,
     completed: false,
     spawnedTypes: ['ruby', 'sapphire', 'emerald', 'amethyst'],
@@ -264,6 +266,7 @@
 
   function resetLevelOne() {
     levelOne.elapsed = 0;
+    levelOne.remainingTime = levelOne.timeLimit;
     levelOne.completed = false;
     levelOne.startingCollected = 0;
     orePhysics.particles = [];
@@ -299,6 +302,7 @@
   function updateLevelOne(deltaTime) {
     if (!levelOne.active || state !== GameState.PLAYING) return;
     levelOne.elapsed += deltaTime;
+    levelOne.remainingTime = Math.max(0, levelOne.timeLimit - levelOne.elapsed);
     const collected = getLevelOneCollectedCount();
     updateLevelOneHudVisibility();
     updateLevelOneHud(collected);
@@ -306,6 +310,9 @@
       levelOne.completed = true;
       levelOne.active = false;
       setState(GameState.LEVEL_COMPLETE);
+    } else if (levelOne.remainingTime <= 0 && !levelOne.completed) {
+      levelOne.active = false;
+      setState(GameState.GAME_OVER);
     }
   }
 
@@ -316,12 +323,17 @@
     const progressFill = document.querySelector('#progress-fill');
     const timerValue = document.querySelector('#timer-value');
     const targetCaption = document.querySelector('#target-caption');
+    const scoreValue = document.querySelector('#score-value');
+    const remainingValue = document.querySelector('#remaining-value');
     if (levelName) levelName.textContent = 'LEVEL 01';
     if (levelSubtitle) levelSubtitle.textContent = levelOne.title;
     if (progressValue) progressValue.textContent = `${collected} / ${levelOne.target}`;
     if (progressFill) progressFill.style.width = `${Math.min(100, collected / levelOne.target * 100)}%`;
-    if (timerValue) timerValue.textContent = formatElapsed(levelOne.elapsed);
+    if (timerValue) timerValue.textContent = formatElapsed(levelOne.remainingTime);
     if (targetCaption) targetCaption.textContent = `Collect ${levelOne.target - collected} matching ores`;
+    if (scoreValue) scoreValue.textContent = collected;
+    if (remainingValue) remainingValue.textContent = Math.max(0, levelOne.target - collected);
+    updateOreCountHud();
   }
 
   function resetLevelTwo() {
@@ -582,6 +594,8 @@
     const laneProgress = document.querySelector('#lane-progress');
     const laneOneCount = document.querySelector('#lane-one-count');
     const laneTwoCount = document.querySelector('#lane-two-count');
+    const scoreValue = document.querySelector('#score-value');
+    const remainingValue = document.querySelector('#remaining-value');
     if (levelName) levelName.textContent = 'LEVEL 02';
     if (levelSubtitle) levelSubtitle.textContent = levelTwo.title;
     if (progressValue) progressValue.textContent = `${collected} / ${levelTwo.target}`;
@@ -591,11 +605,22 @@
     if (laneProgress) laneProgress.hidden = false;
     if (laneOneCount) laneOneCount.textContent = levelTwo.lanes.one;
     if (laneTwoCount) laneTwoCount.textContent = levelTwo.lanes.two;
+    if (scoreValue) scoreValue.textContent = collected;
+    if (remainingValue) remainingValue.textContent = Math.max(0, levelTwo.target - collected);
+    updateOreCountHud();
   }
 
   function updateLevelOneHudVisibility() {
     const laneProgress = document.querySelector('#lane-progress');
     if (laneProgress) laneProgress.hidden = activeLevel !== 2;
+  }
+
+  function updateOreCountHud() {
+    const ids = ['ruby', 'sapphire', 'emerald', 'amethyst'];
+    ids.forEach((oreType) => {
+      const element = document.querySelector(`#${oreType}-count`);
+      if (element) element.textContent = collectorSystem.collected[oreType] || 0;
+    });
   }
 
   function resizeCanvas() {
@@ -1648,6 +1673,11 @@
         : centrifugePhysics.angularVelocity < -0.001
           ? 'COUNTERCLOCKWISE'
           : 'STOPPED';
+    }
+    const axisValue = document.querySelector('#axis-value');
+    if (axisValue) {
+      const axis = symmetrySystem.axes[symmetrySystem.selectedIndex];
+      axisValue.textContent = `${String(Math.round(normalizeAxisAngle(axis.angle) * 180 / Math.PI)).padStart(2, '0')}°`;
     }
   }
 
