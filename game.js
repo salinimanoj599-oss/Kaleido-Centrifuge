@@ -145,6 +145,15 @@
     ],
     particles: []
   };
+  const noiseSystem = {
+    level: 0,
+    displayLevel: 0,
+    decayRate: 0.105,
+    sources: [],
+    rings: [],
+    criticalTime: 0,
+    actionCooldown: 0
+  };
   let levelOneTutorialIndex = 0;
   const levelOneTutorialSteps = [
     {
@@ -339,6 +348,11 @@
       sentry.returnTimer = 0;
     });
     sentrySystem.particles = [];
+    noiseSystem.level = 0;
+    noiseSystem.displayLevel = 0;
+    noiseSystem.sources = [];
+    noiseSystem.rings = [];
+    noiseSystem.criticalTime = 0;
   }
 
   function notifySentryNoise(worldX, worldY, intensity = 1) {
@@ -346,12 +360,96 @@
     sentrySystem.sentries.forEach((sentry) => {
       const sentryPosition = sentryPositionWorld(sentry);
       const distance = Math.hypot(worldX - sentryPosition.x, worldY - sentryPosition.y);
-      if (distance <= sentry.detectionRadius * intensity) {
+      const effectiveRadius = sentry.detectionRadius * (0.55 + intensity * 0.45);
+      if (distance <= effectiveRadius) {
+        const distanceFactor = 1 - distance / Math.max(1, effectiveRadius);
+        const detectionStrength = intensity * (0.38 + distanceFactor * 0.62);
         sentry.investigationTarget = { x: worldX, y: worldY };
-        sentry.state = sentry.state === 'Patrolling' ? 'Alert' : 'Investigating';
+        if (detectionStrength >= 0.58 || sentry.state === 'Investigating') {
+          sentry.state = 'Investigating';
+        } else if (sentry.state === 'Patrolling') {
+          sentry.state = 'Alert';
+        }
         sentry.returnTimer = 2.4;
       }
     });
+  }
+
+  function generateNoise(worldX, worldY, amount, sourceName = 'activity') {
+    if (activeLevel !== 2 || state !== GameState.PLAYING) return;
+    noiseSystem.level = Math.max(0, Math.min(1, noiseSystem.level + amount));
+    noiseSystem.sources.push({ x: worldX, y: worldY, name: sourceName, life: 0.8 });
+    noiseSystem.rings.push({ x: worldX, y: worldY, radius: 8, life: 1, maxLife: 1 });
+    notifySentryNoise(worldX, worldY, amount);
+  }
+
+  function updateNoise(deltaTime) {
+    if (activeLevel !== 2) return;
+    noiseSystem.actionCooldown = Math.max(0, noiseSystem.actionCooldown - deltaTime);
+    noiseSystem.level = Math.max(0, noiseSystem.level - noiseSystem.decayRate * deltaTime);
+    noiseSystem.displayLevel += (noiseSystem.level - noiseSystem.displayLevel) * Math.min(1, deltaTime * 7);
+    noiseSystem.sources.forEach((source) => {
+      source.life -= deltaTime;
+    });
+    noiseSystem.sources = noiseSystem.sources.filter((source) => source.life > 0);
+    noiseSystem.rings.forEach((ring) => {
+      ring.life -= deltaTime;
+      ring.radius += 70 * deltaTime;
+    });
+    noiseSystem.rings = noiseSystem.rings.filter((ring) => ring.life > 0);
+    if (noiseSystem.level >= 0.88) {
+      noiseSystem.criticalTime += deltaTime;
+    } else {
+      noiseSystem.criticalTime = Math.max(0, noiseSystem.criticalTime - deltaTime * 2);
+    }
+  }
+
+  function renderNoiseRings() {
+    if (activeLevel !== 2) return;
+    noiseSystem.rings.forEach((ring) => {
+      context.save();
+      context.beginPath();
+      context.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+      context.strokeStyle = `rgba(114,221,255,${Math.max(0, ring.life / ring.maxLife) * 0.5})`;
+      context.lineWidth = 2;
+      context.shadowColor = '#72ddff';
+      context.shadowBlur = 8;
+      context.stroke();
+      context.restore();
+    });
+  }
+
+  function addActionNoise(amount, sourceName) {
+    if (activeLevel !== 2 || state !== GameState.PLAYING) return;
+    generateNoise(480, 300, amount, sourceName);
+  }
+
+  function updateNoiseHud() {
+    if (activeLevel !== 2) return;
+    const normalized = noiseSystem.displayLevel;
+    const fill = document.querySelector('#noise-fill');
+    const label = document.querySelector('#noise-label');
+    const card = document.querySelector('#noise-card');
+    const status = document.querySelector('#sentry-status');
+    if (fill) {
+      fill.style.width = `${normalized * 100}%`;
+      fill.style.background = normalized >= 0.88
+        ? '#ff5757'
+        : normalized >= 0.68
+          ? '#ff9c50'
+          : normalized >= 0.38
+            ? '#78dfa4'
+            : '#72ddff';
+    }
+    if (label) {
+      label.textContent = normalized >= 0.88 ? 'CRITICAL' : normalized >= 0.68 ? 'HIGH' : normalized >= 0.38 ? 'MEDIUM' : 'LOW';
+    }
+    if (card) card.classList.toggle('warning', normalized >= 0.68);
+    if (card) card.classList.toggle('danger', normalized >= 0.88);
+    if (status) {
+      const alertCount = sentrySystem.sentries.filter((sentry) => sentry.state !== 'Patrolling').length;
+      status.textContent = alertCount ? `${alertCount} sentry${alertCount > 1 ? 'ies' : ''} reacting` : 'Sentries patrol quietly';
+    }
   }
 
   function sentryPositionWorld(sentry) {
@@ -1191,6 +1289,7 @@
     renderCentrifuge(centerX, centerY);
     renderOreParticles();
     renderSentries();
+    renderNoiseRings();
 
     context.setLineDash([8, 10]);
     context.beginPath();
@@ -1248,6 +1347,7 @@
       lane,
       trail: []
     });
+    if (activeLevel === 2) generateNoise(480, 300, 0.16, 'ore release');
     updateParticleCount();
     return true;
   }
@@ -1592,6 +1692,14 @@
     );
     centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
     updateSpeedHud();
+    if (activeLevel === 2) {
+      updateNoise(deltaTime);
+      updateNoiseHud();
+      if (noiseSystem.actionCooldown <= 0 && Math.abs(centrifugePhysics.angularVelocity) >= centrifugePhysics.controlledSpeed * 0.72) {
+        generateNoise(480, 300, 0.018 + centrifugePhysics.controlledSpeed * 0.012, 'high-speed rotation');
+        noiseSystem.actionCooldown = 0.45;
+      }
+    }
     updateOreParticles(deltaTime);
     updateCollectorEffects(deltaTime);
     updateSentries(deltaTime);
