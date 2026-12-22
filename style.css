@@ -596,6 +596,16 @@ kbd { border-color: rgba(230,189,114,.42); color: var(--gold-bright); background
 .tutorial-actions { gap: 7px; }
 .tutorial-actions button { min-height: 40px; padding-inline: 13px; }
 .tutorial-actions button:disabled { opacity: .38; cursor: not-allowed; transform: none; }
+.outcome-screen { width: min(600px, calc(100% - 34px)); }
+.victory-screen { border-color: rgba(120,223,164,.58); box-shadow: var(--panel-shadow), 0 0 34px rgba(120,223,164,.16); }
+.defeat-screen { border-color: rgba(255,79,97,.52); box-shadow: var(--panel-shadow), 0 0 34px rgba(189,114,255,.12); }
+.outcome-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 18px 0; }
+.outcome-stats strong,
+.outcome-ore { padding: 8px; border: 1px solid rgba(230,189,114,.16); border-radius: 5px; background: rgba(255,255,255,.025); font: 9px var(--mono); }
+.outcome-ore.ruby { color: #ff4f61; }
+.outcome-ore.sapphire { color: #55a9ff; }
+.outcome-ore.emerald { color: #42d68b; }
+.outcome-ore.amethyst { color: #bd72ff; }
 
 /* Respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce) {
@@ -655,4 +665,5 @@ kbd { border-color: rgba(230,189,114,.42); color: var(--gold-bright); background
   .corner-actions { bottom: 71px; }
   .tutorial-controls { grid-template-columns: repeat(2, 1fr); }
   .tutorial-highlight { grid-template-columns: 1fr; }
+  .outcome-stats { grid-template-columns: 1fr; }
 }

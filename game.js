@@ -108,6 +108,12 @@
     completed: false,
     lanes: { one: 0, two: 0 }
   };
+  const outcomeState = {
+    completionTriggered: false,
+    gameOverTriggered: false,
+    failureMessage: '',
+    lastElapsed: 0
+  };
   const sentrySystem = {
     sentries: [
       {
@@ -248,6 +254,11 @@
 
     previousState = state;
     state = nextState;
+    if (nextState === GameState.PLAYING) {
+      outcomeState.completionTriggered = false;
+      outcomeState.gameOverTriggered = false;
+      outcomeState.failureMessage = '';
+    }
     if (nextState === GameState.MENU) {
       levelOne.active = false;
       levelTwo.active = false;
@@ -335,12 +346,18 @@
     const collected = getLevelOneCollectedCount();
     updateLevelOneHudVisibility();
     updateLevelOneHud(collected);
-    if (collected >= levelOne.target && !levelOne.completed) {
+    if (collected >= levelOne.target && !levelOne.completed && !outcomeState.completionTriggered) {
+      outcomeState.completionTriggered = true;
       levelOne.completed = true;
       levelOne.active = false;
+      outcomeState.lastElapsed = levelOne.elapsed;
+      orePhysics.particles = [];
       setState(GameState.LEVEL_COMPLETE);
-    } else if (levelOne.remainingTime <= 0 && !levelOne.completed) {
+    } else if (levelOne.remainingTime <= 0 && !levelOne.completed && !outcomeState.gameOverTriggered) {
+      outcomeState.gameOverTriggered = true;
       levelOne.active = false;
+      outcomeState.lastElapsed = levelOne.elapsed;
+      outcomeState.failureMessage = 'Time expired before the target was reached.';
       setState(GameState.GAME_OVER);
     }
   }
@@ -604,12 +621,18 @@
     levelTwo.elapsed += deltaTime;
     const collected = getLevelTwoCollectedCount();
     updateLevelTwoHud(collected);
-    if (collected >= levelTwo.target && !levelTwo.completed) {
+    if (collected >= levelTwo.target && !levelTwo.completed && !outcomeState.completionTriggered) {
+      outcomeState.completionTriggered = true;
       levelTwo.completed = true;
       levelTwo.active = false;
+      outcomeState.lastElapsed = levelTwo.elapsed;
+      orePhysics.particles = [];
       setState(GameState.LEVEL_COMPLETE);
-    } else if (levelTwo.elapsed >= levelTwo.timeLimit && !levelTwo.completed) {
+    } else if (levelTwo.elapsed >= levelTwo.timeLimit && !levelTwo.completed && !outcomeState.gameOverTriggered) {
+      outcomeState.gameOverTriggered = true;
       levelTwo.active = false;
+      outcomeState.lastElapsed = levelTwo.elapsed;
+      outcomeState.failureMessage = 'The dual-lane window closed before the target was reached.';
       setState(GameState.GAME_OVER);
     }
   }
@@ -1841,19 +1864,8 @@
             <button class="secondary-button" data-pause-action="menu">MAIN MENU</button>
           </div>
         </section>`,
-      [GameState.LEVEL_COMPLETE]: `
-        <section class="screen-panel">
-          <div class="panel-sigil">✧</div>
-          <div class="panel-kicker">${activeLevel === 2 ? 'LEVEL 2 COMPLETE' : 'LEVEL 1 COMPLETE'}</div>
-          <h2>${activeLevel === 2 ? 'Level 2 Complete!' : 'Level 1 Complete!'}</h2>
-          <p>Ores collected: ${activeLevel === 2 ? getLevelTwoCollectedCount() : getLevelOneCollectedCount()} / ${activeLevel === 2 ? levelTwo.target : levelOne.target}<br>Completion time: ${formatElapsed(activeLevel === 2 ? levelTwo.elapsed : levelOne.elapsed)}</p>
-          <div class="panel-actions">
-            <button class="primary-button" data-state-action="${activeLevel === 2 ? 'LEVEL_SELECT' : 'VICTORY'}">${activeLevel === 2 ? 'FINISH' : 'CONTINUE'}</button>
-            <button class="secondary-button" data-state-action="PLAYING">RESTART LEVEL ${activeLevel}</button>
-          </div>
-        </section>`,
-      [GameState.GAME_OVER]: `
-        <section class="screen-panel"><div class="panel-kicker">EXPERIMENT INTERRUPTED</div><h2>Game Over</h2><div class="panel-actions"><button class="primary-button" data-state-action="PLAYING">RETRY</button><button class="secondary-button" data-state-action="MENU">MENU</button></div></section>`,
+      [GameState.LEVEL_COMPLETE]: renderLevelCompleteScreen(),
+      [GameState.GAME_OVER]: renderGameOverScreen(),
       [GameState.VICTORY]: `
         <section class="screen-panel"><div class="panel-sigil">✧</div><div class="panel-kicker">ALL EXPERIMENTS COMPLETE</div><h2>Victory</h2><div class="panel-actions"><button class="primary-button" data-state-action="MENU">RETURN TO MENU</button></div></section>`
     };
@@ -1907,6 +1919,65 @@
   function handleStateAction(action) {
     if (!Object.values(GameState).includes(action)) return;
     setState(action);
+  }
+
+  function renderOreStats() {
+    return ['ruby', 'sapphire', 'emerald', 'amethyst'].map((oreType) =>
+      `<span class="outcome-ore ${oreType}">${oreTypes[oreType].name}: ${collectorSystem.collected[oreType] || 0}</span>`
+    ).join('');
+  }
+
+  function renderLevelCompleteScreen() {
+    const level = activeLevel === 2 ? levelTwo : levelOne;
+    const collected = activeLevel === 2 ? getLevelTwoCollectedCount() : getLevelOneCollectedCount();
+    const limit = activeLevel === 2 ? levelTwo.timeLimit : levelOne.timeLimit;
+    const score = collected * 100 + Math.max(0, Math.floor(limit - outcomeState.lastElapsed) * 2);
+    const accuracy = level.target > 0 ? Math.min(100, collected / level.target * 100) : 100;
+    return `
+      <section class="screen-panel outcome-screen victory-screen">
+        <div class="panel-sigil">✧</div>
+        <div class="panel-kicker">${activeLevel === 2 ? 'DUAL CHAOS COMPLETE' : 'FIRST SPIN COMPLETE'}</div>
+        <h2>LEVEL COMPLETE!</h2>
+        <p>${activeLevel === 2 ? 'Level 2 – Dual Chaos' : 'Level 1 – First Spin'}</p>
+        <div class="outcome-stats">
+          ${renderOreStats()}
+          <strong>Total: ${collected} / ${level.target}</strong>
+          <strong>Score: ${score}</strong>
+          <strong>Time: ${formatElapsed(outcomeState.lastElapsed)}</strong>
+          <strong>Accuracy: ${accuracy.toFixed(0)}%</strong>
+        </div>
+        <div class="panel-actions">
+          ${activeLevel === 1
+            ? '<button class="primary-button" data-state-action="LEVEL_SELECT">CONTINUE</button>'
+            : '<button class="primary-button" data-state-action="LEVEL_SELECT">FINISH</button>'}
+          <button class="secondary-button" data-state-action="PLAYING">REPLAY LEVEL</button>
+          <button class="secondary-button" data-state-action="MENU">MAIN MENU</button>
+        </div>
+      </section>`;
+  }
+
+  function renderGameOverScreen() {
+    const target = activeLevel === 2 ? levelTwo.target : levelOne.target;
+    const collected = activeLevel === 2 ? getLevelTwoCollectedCount() : getLevelOneCollectedCount();
+    const score = collected * 100;
+    return `
+      <section class="screen-panel outcome-screen defeat-screen">
+        <div class="panel-sigil">!</div>
+        <div class="panel-kicker">EXPERIMENT INTERRUPTED</div>
+        <h2>GAME OVER</h2>
+        <p>${outcomeState.failureMessage || 'The target was not reached.'}</p>
+        <div class="outcome-stats">
+          ${renderOreStats()}
+          <strong>Collected: ${collected}</strong>
+          <strong>Remaining target: ${Math.max(0, target - collected)}</strong>
+          <strong>Score: ${score}</strong>
+          <strong>Time survived: ${formatElapsed(outcomeState.lastElapsed)}</strong>
+        </div>
+        <div class="panel-actions">
+          <button class="primary-button" data-state-action="PLAYING">RETRY LEVEL</button>
+          <button class="secondary-button" data-state-action="MENU">MAIN MENU</button>
+        </div>
+      </section>`;
   }
 
   const onStateAction = (event) => {
