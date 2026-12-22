@@ -412,6 +412,172 @@
     context.restore();
   }
 
+  function drawCentrifugeRing(radius, lineWidth, color, glow = 0) {
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.strokeStyle = color;
+    context.lineWidth = lineWidth;
+    context.shadowColor = color;
+    context.shadowBlur = glow;
+    context.stroke();
+    context.shadowBlur = 0;
+  }
+
+  function drawCentrifugeBolts(radius, count, boltRadius) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = (Math.PI * 2 * index) / count;
+      context.beginPath();
+      context.arc(Math.cos(angle) * radius, Math.sin(angle) * radius, boltRadius, 0, Math.PI * 2);
+      context.fillStyle = '#807b82';
+      context.fill();
+      context.strokeStyle = '#d4a95e';
+      context.lineWidth = 1;
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(
+        Math.cos(angle) * (radius - boltRadius * 0.65),
+        Math.sin(angle) * (radius - boltRadius * 0.65)
+      );
+      context.lineTo(
+        Math.cos(angle) * (radius + boltRadius * 0.65),
+        Math.sin(angle) * (radius + boltRadius * 0.65)
+      );
+      context.strokeStyle = 'rgba(20, 20, 31, 0.9)';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+  }
+
+  function drawCentrifugeArms(radius, armCount) {
+    for (let index = 0; index < armCount; index += 1) {
+      const angle = (Math.PI * 2 * index) / armCount;
+      context.save();
+      context.rotate(angle);
+
+      context.beginPath();
+      context.moveTo(20, -8);
+      context.lineTo(radius - 12, -5);
+      context.lineTo(radius - 12, 5);
+      context.lineTo(20, 8);
+      context.closePath();
+      const armGradient = context.createLinearGradient(20, 0, radius, 0);
+      armGradient.addColorStop(0, '#4f5060');
+      armGradient.addColorStop(0.48, '#d7b96f');
+      armGradient.addColorStop(0.72, '#77778a');
+      armGradient.addColorStop(1, '#3f4052');
+      context.fillStyle = armGradient;
+      context.fill();
+      context.strokeStyle = '#e5c178';
+      context.lineWidth = 1.4;
+      context.stroke();
+
+      context.beginPath();
+      context.arc(radius - 8, 0, 8, 0, Math.PI * 2);
+      context.fillStyle = '#36384b';
+      context.fill();
+      context.strokeStyle = '#72ddff';
+      context.lineWidth = 2;
+      context.shadowColor = '#72ddff';
+      context.shadowBlur = 8;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      context.restore();
+    }
+  }
+
+  function drawCentrifugeSymmetryConnectors(radius, armCount) {
+    for (let index = 0; index < armCount; index += 1) {
+      const angle = (Math.PI * 2 * index) / armCount;
+      const nextAngle = angle + (Math.PI * 2) / armCount;
+      const connectorStart = radius * 0.48;
+      const connectorEnd = radius * 0.82;
+
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * connectorStart, Math.sin(angle) * connectorStart);
+      context.lineTo(Math.cos(nextAngle) * connectorEnd, Math.sin(nextAngle) * connectorEnd);
+      context.strokeStyle = 'rgba(167, 140, 255, 0.52)';
+      context.lineWidth = 2.5;
+      context.shadowColor = '#a78cff';
+      context.shadowBlur = 5;
+      context.stroke();
+      context.shadowBlur = 0;
+    }
+  }
+
+  function renderCentrifuge(centerX, centerY) {
+    const time = reduceMotion ? 0 : elapsedTime;
+    const pulse = reduceMotion ? 0.86 : 0.82 + Math.sin(time * 2.4) * 0.12;
+    const decorativeRotation = time * 0.16;
+    const armCount = 8;
+
+    context.save();
+    context.translate(centerX, centerY);
+
+    drawCentrifugeRing(64, 8, '#b9914f', 12);
+    drawCentrifugeRing(55, 3, '#696b7d', 4);
+    drawCentrifugeRing(43, 5, '#d7b76d', 8);
+
+    context.save();
+    context.rotate(decorativeRotation);
+    drawCentrifugeRing(72, 2, 'rgba(114, 221, 255, 0.78)', 10);
+    drawCentrifugeSymmetryConnectors(72, armCount);
+    drawCentrifugeArms(66, armCount);
+    drawCentrifugeBolts(72, 8, 3.1);
+    context.restore();
+
+    context.save();
+    context.rotate(-decorativeRotation * 0.65);
+    drawCentrifugeRing(36, 2.5, 'rgba(167, 140, 255, 0.9)', 9);
+    for (let index = 0; index < 4; index += 1) {
+      context.rotate(Math.PI / 2);
+      context.beginPath();
+      context.moveTo(22, 0);
+      context.lineTo(34, -5);
+      context.lineTo(34, 5);
+      context.closePath();
+      context.fillStyle = '#6f7190';
+      context.fill();
+      context.strokeStyle = '#d6b66c';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+    context.restore();
+
+    context.beginPath();
+    context.arc(0, 0, 21, 0, Math.PI * 2);
+    const hubGradient = context.createRadialGradient(-5, -7, 2, 0, 0, 21);
+    hubGradient.addColorStop(0, '#fff1bd');
+    hubGradient.addColorStop(0.22, '#d7b45f');
+    hubGradient.addColorStop(0.58, '#77798a');
+    hubGradient.addColorStop(1, '#363745');
+    context.fillStyle = hubGradient;
+    context.fill();
+    context.strokeStyle = '#f1d58c';
+    context.lineWidth = 3;
+    context.shadowColor = '#e9c879';
+    context.shadowBlur = 12;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.beginPath();
+    context.arc(0, 0, 11 * pulse, 0, Math.PI * 2);
+    const coreGradient = context.createRadialGradient(-3, -4, 1, 0, 0, 11);
+    coreGradient.addColorStop(0, '#ffffff');
+    coreGradient.addColorStop(0.24, '#bceeff');
+    coreGradient.addColorStop(0.68, '#45bfff');
+    coreGradient.addColorStop(1, 'rgba(93, 79, 213, 0.45)');
+    context.fillStyle = coreGradient;
+    context.shadowColor = '#72ddff';
+    context.shadowBlur = 22 * pulse;
+    context.fill();
+    context.shadowBlur = 0;
+
+    drawCentrifugeBolts(18, 6, 2.2);
+    context.restore();
+  }
+
   function renderGameArea() {
     context.save();
     context.translate(viewport.offsetX, viewport.offsetY);
@@ -428,6 +594,7 @@
     context.stroke();
 
     renderRoseWindow(centerX, centerY);
+    renderCentrifuge(centerX, centerY);
 
     context.setLineDash([8, 10]);
     context.beginPath();
@@ -448,22 +615,6 @@
       context.lineWidth = 1;
       context.stroke();
     }
-
-    context.beginPath();
-    context.arc(centerX, centerY, 58, 0, Math.PI * 2);
-    context.fillStyle = '#201c37';
-    context.fill();
-    context.strokeStyle = '#dcb36d';
-    context.lineWidth = 5;
-    context.stroke();
-
-    context.beginPath();
-    context.arc(centerX, centerY, 8, 0, Math.PI * 2);
-    context.fillStyle = '#ffe7ad';
-    context.shadowColor = '#ffe7ad';
-    context.shadowBlur = 18;
-    context.fill();
-    context.shadowBlur = 0;
 
     context.restore();
   }
