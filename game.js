@@ -83,7 +83,9 @@
     ],
     collected: { ruby: 0, sapphire: 0, emerald: 0, amethyst: 0 },
     flashes: [],
-    sparks: []
+    warnings: [],
+    sparks: [],
+    feedback: null
   };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
@@ -756,6 +758,15 @@
     });
     collectorSystem.flashes = collectorSystem.flashes.filter((flash) => flash.life > 0);
 
+    collectorSystem.warnings.forEach((warning) => {
+      warning.life -= deltaTime;
+    });
+    collectorSystem.warnings = collectorSystem.warnings.filter((warning) => warning.life > 0);
+    if (collectorSystem.feedback && collectorSystem.feedback.life !== undefined) {
+      collectorSystem.feedback.life -= deltaTime;
+      if (collectorSystem.feedback.life <= 0) collectorSystem.feedback = null;
+    }
+
     collectorSystem.sparks.forEach((spark) => {
       spark.life -= deltaTime * 1.5;
       spark.x += spark.vx * deltaTime;
@@ -954,6 +965,7 @@
         particle.active = false;
       }
     }
+    updateParticlePenalties(deltaTime);
     orePhysics.particles = orePhysics.particles.filter((particle) => particle.active);
     resolveParticleCollisions();
     updateParticleCount();
@@ -980,12 +992,63 @@
 
     const sector = collectorSystem.sectors[matchedSector];
     if (!sector || smallestAngleDistance > Math.PI / 4) return;
+    if (particle.collected) return;
     if (sector.oreType === particle.oreType) {
+      particle.collected = true;
       collectorSystem.collected[particle.oreType] += 1;
       createCollectorSparkles(particle, matchedSector);
       collectorSystem.flashes.push({ sectorIndex: matchedSector, life: 0.5 });
+      collectorSystem.feedback = {
+        type: 'success',
+        text: `${oreTypes[particle.oreType].name} collected`,
+        life: 1.35
+      };
       particle.active = false;
+    } else {
+      if (!particle.wrongCollectorCooldown || particle.wrongCollectorCooldown <= 0) {
+        particle.wrongCollectorCooldown = 1.2;
+        collectorSystem.warnings.push({ sectorIndex: matchedSector, life: 0.8 });
+        collectorSystem.feedback = {
+          type: 'warning',
+          text: `${oreTypes[particle.oreType].name} rejected`,
+          life: 1.35
+        };
+
+        const centerX = 480;
+        const centerY = 300;
+        const dx = particle.x - centerX;
+        const dy = particle.y - centerY;
+        const distanceToCenter = Math.max(1, Math.hypot(dx, dy));
+        particle.vx -= (dx / distanceToCenter) * 24;
+        particle.vy -= (dy / distanceToCenter) * 24;
+        particle.vx *= -0.72;
+        particle.vy *= -0.72;
+      }
     }
+  }
+
+  function updateParticlePenalties(deltaTime) {
+    for (const particle of orePhysics.particles) {
+      if (particle.wrongCollectorCooldown > 0) {
+        particle.wrongCollectorCooldown -= deltaTime;
+      }
+    }
+  }
+
+  function renderCollectorFeedback() {
+    if (!collectorSystem.feedback) return;
+    const feedback = collectorSystem.feedback;
+    const success = feedback.type === 'success';
+    context.save();
+    context.translate(viewport.offsetX + viewport.width * 0.5, viewport.offsetY + viewport.height * 0.18);
+    context.font = '700 11px monospace';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = success ? '#89f2bc' : '#ff8a96';
+    context.shadowColor = success ? '#42d68b' : '#ff4f61';
+    context.shadowBlur = 12;
+    context.fillText(feedback.text.toUpperCase(), 0, 0);
+    context.restore();
   }
 
   function renderOreParticles() {
@@ -1041,6 +1104,7 @@
     context.clearRect(0, 0, viewport.width, viewport.height);
     renderBackground();
     renderGameArea();
+    renderCollectorFeedback();
 
     if (state === GameState.PAUSED) {
       context.fillStyle = 'rgba(7, 7, 20, 0.38)';
@@ -1392,7 +1456,8 @@
     getCollectors() {
       return {
         collected: { ...collectorSystem.collected },
-        sectors: collectorSystem.sectors.map((sector) => ({ ...sector }))
+        sectors: collectorSystem.sectors.map((sector) => ({ ...sector })),
+        feedback: collectorSystem.feedback ? { ...collectorSystem.feedback } : null
       };
     },
     releaseOre: releaseOreParticle,
