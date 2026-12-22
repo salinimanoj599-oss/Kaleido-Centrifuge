@@ -72,6 +72,19 @@
     maximumActive: 24,
     releaseIndex: 0
   };
+  const collectorSystem = {
+    innerRadius: 168,
+    outerRadius: 196,
+    sectors: [
+      { oreType: 'ruby', angle: 0, label: 'R' },
+      { oreType: 'sapphire', angle: Math.PI / 2, label: 'S' },
+      { oreType: 'emerald', angle: Math.PI, label: 'E' },
+      { oreType: 'amethyst', angle: Math.PI * 1.5, label: 'A' }
+    ],
+    collected: { ruby: 0, sapphire: 0, emerald: 0, amethyst: 0 },
+    flashes: [],
+    sparks: []
+  };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -669,6 +682,108 @@
     context.restore();
   }
 
+  function renderCollectorRings(centerX, centerY) {
+    const sectorSize = (Math.PI * 2) / collectorSystem.sectors.length;
+    const flashDuration = 0.5;
+
+    context.save();
+    context.translate(centerX, centerY);
+    collectorSystem.sectors.forEach((sector, index) => {
+      const startAngle = sector.angle - sectorSize * 0.42;
+      const endAngle = sector.angle + sectorSize * 0.42;
+      const type = oreTypes[sector.oreType];
+      const flash = collectorSystem.flashes.find((item) => item.sectorIndex === index && item.life > 0);
+      const flashStrength = flash ? flash.life / flashDuration : 0;
+
+      context.beginPath();
+      context.arc(0, 0, collectorSystem.outerRadius, startAngle, endAngle);
+      context.strokeStyle = '#d9b66d';
+      context.lineWidth = 8;
+      context.shadowColor = '#d9b66d';
+      context.shadowBlur = 8 + flashStrength * 18;
+      context.stroke();
+
+      context.beginPath();
+      context.arc(0, 0, collectorSystem.innerRadius, startAngle, endAngle);
+      context.strokeStyle = type.color;
+      context.lineWidth = 11 + flashStrength * 5;
+      context.globalAlpha = 0.72 + flashStrength * 0.28;
+      context.shadowColor = type.glow;
+      context.shadowBlur = 12 + flashStrength * 24;
+      context.stroke();
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+
+      const labelAngle = sector.angle;
+      const labelRadius = (collectorSystem.innerRadius + collectorSystem.outerRadius) * 0.5;
+      context.beginPath();
+      context.arc(
+        Math.cos(labelAngle) * labelRadius,
+        Math.sin(labelAngle) * labelRadius,
+        8,
+        0,
+        Math.PI * 2
+      );
+      context.fillStyle = '#17152d';
+      context.fill();
+      context.strokeStyle = type.glow;
+      context.lineWidth = 2;
+      context.stroke();
+      context.fillStyle = type.glow;
+      context.font = 'bold 8px monospace';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(sector.label, Math.cos(labelAngle) * labelRadius, Math.sin(labelAngle) * labelRadius + 0.5);
+    });
+
+    collectorSystem.sparks.forEach((spark) => {
+      context.beginPath();
+      context.arc(spark.x - centerX, spark.y - centerY, spark.radius, 0, Math.PI * 2);
+      context.fillStyle = spark.color;
+      context.globalAlpha = Math.max(0, spark.life);
+      context.shadowColor = spark.color;
+      context.shadowBlur = 8;
+      context.fill();
+    });
+    context.globalAlpha = 1;
+    context.shadowBlur = 0;
+    context.restore();
+  }
+
+  function updateCollectorEffects(deltaTime) {
+    collectorSystem.flashes.forEach((flash) => {
+      flash.life -= deltaTime;
+    });
+    collectorSystem.flashes = collectorSystem.flashes.filter((flash) => flash.life > 0);
+
+    collectorSystem.sparks.forEach((spark) => {
+      spark.life -= deltaTime * 1.5;
+      spark.x += spark.vx * deltaTime;
+      spark.y += spark.vy * deltaTime;
+      spark.vx *= 1 - deltaTime * 1.8;
+      spark.vy *= 1 - deltaTime * 1.8;
+    });
+    collectorSystem.sparks = collectorSystem.sparks.filter((spark) => spark.life > 0);
+  }
+
+  function createCollectorSparkles(particle, sectorIndex) {
+    const type = oreTypes[particle.oreType];
+    for (let index = 0; index < 12; index += 1) {
+      const angle = (Math.PI * 2 * index) / 12 + Math.random() * 0.25;
+      const speed = 18 + Math.random() * 32;
+      collectorSystem.sparks.push({
+        x: particle.x,
+        y: particle.y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        radius: 1 + Math.random() * 2,
+        life: 0.45 + Math.random() * 0.35,
+        color: type.glow,
+        sectorIndex
+      });
+    }
+  }
+
   function renderGameArea() {
     context.save();
     context.translate(viewport.offsetX, viewport.offsetY);
@@ -685,6 +800,7 @@
     context.stroke();
 
     renderRoseWindow(centerX, centerY);
+    renderCollectorRings(centerX, centerY);
     renderCentrifuge(centerX, centerY);
     renderOreParticles();
 
@@ -825,6 +941,8 @@
           particle.vx -= 1.58 * outwardVelocity * boundaryX;
           particle.vy -= 1.58 * outwardVelocity * boundaryY;
         }
+
+        detectOreCollector(particle);
       }
 
       if (
@@ -839,6 +957,35 @@
     orePhysics.particles = orePhysics.particles.filter((particle) => particle.active);
     resolveParticleCollisions();
     updateParticleCount();
+  }
+
+  function detectOreCollector(particle) {
+    const centerX = 480;
+    const centerY = 300;
+    const relativeX = particle.x - centerX;
+    const relativeY = particle.y - centerY;
+    const distance = Math.hypot(relativeX, relativeY);
+    if (distance < collectorSystem.innerRadius || distance > collectorSystem.outerRadius + particle.radius) return;
+
+    const particleAngle = normalizeAxisAngle(Math.atan2(relativeY, relativeX));
+    let matchedSector = -1;
+    let smallestAngleDistance = Infinity;
+    collectorSystem.sectors.forEach((sector, index) => {
+      const sectorDistance = Math.abs(shortestAngleDistance(sector.angle, particleAngle));
+      if (sectorDistance < smallestAngleDistance) {
+        smallestAngleDistance = sectorDistance;
+        matchedSector = index;
+      }
+    });
+
+    const sector = collectorSystem.sectors[matchedSector];
+    if (!sector || smallestAngleDistance > Math.PI / 4) return;
+    if (sector.oreType === particle.oreType) {
+      collectorSystem.collected[particle.oreType] += 1;
+      createCollectorSparkles(particle, matchedSector);
+      collectorSystem.flashes.push({ sectorIndex: matchedSector, life: 0.5 });
+      particle.active = false;
+    }
   }
 
   function renderOreParticles() {
@@ -982,6 +1129,7 @@
     centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
     updateSpeedHud();
     updateOreParticles(deltaTime);
+    updateCollectorEffects(deltaTime);
     for (const axis of symmetrySystem.axes) {
       const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
       if (Math.abs(difference) < 0.001) {
@@ -1240,6 +1388,12 @@
         mass: particle.mass,
         active: particle.active
       }));
+    },
+    getCollectors() {
+      return {
+        collected: { ...collectorSystem.collected },
+        sectors: collectorSystem.sectors.map((sector) => ({ ...sector }))
+      };
     },
     releaseOre: releaseOreParticle,
     setCentrifugeMaximumSpeed(speed) {
