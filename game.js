@@ -60,6 +60,18 @@
     selectedIndex: 0,
     dragging: false
   };
+  const oreTypes = Object.freeze({
+    ruby: { name: 'Ruby', color: '#ff4f61', glow: '#ff8a96', mass: 1.05 },
+    sapphire: { name: 'Sapphire', color: '#55a9ff', glow: '#86d7ff', mass: 0.9 },
+    emerald: { name: 'Emerald', color: '#42d68b', glow: '#89f2bc', mass: 1 },
+    amethyst: { name: 'Amethyst', color: '#bd72ff', glow: '#d8afff', mass: 1.12 }
+  });
+  const orePhysics = {
+    particles: [],
+    nextId: 1,
+    maximumActive: 24,
+    releaseIndex: 0
+  };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -674,6 +686,7 @@
 
     renderRoseWindow(centerX, centerY);
     renderCentrifuge(centerX, centerY);
+    renderOreParticles();
 
     context.setLineDash([8, 10]);
     context.beginPath();
@@ -695,6 +708,184 @@
       context.stroke();
     }
 
+    context.restore();
+  }
+
+  function getSelectedWorldAxisAngle() {
+    const axis = symmetrySystem.axes[symmetrySystem.selectedIndex];
+    return normalizeAxisAngle(centrifugePhysics.angle + axis.angle);
+  }
+
+  function releaseOreParticle() {
+    if (state !== GameState.PLAYING || orePhysics.particles.length >= orePhysics.maximumActive) return false;
+    const types = Object.keys(oreTypes);
+    const typeName = types[orePhysics.releaseIndex % types.length];
+    orePhysics.releaseIndex += 1;
+    const type = oreTypes[typeName];
+    const axisAngle = getSelectedWorldAxisAngle();
+    const offset = ((orePhysics.releaseIndex % 3) - 1) * 0.12;
+    const angle = axisAngle + offset;
+    orePhysics.particles.push({
+      id: orePhysics.nextId++,
+      x: 480 + Math.cos(angle) * 18,
+      y: 300 + Math.sin(angle) * 18,
+      vx: Math.cos(angle) * (18 + centrifugePhysics.controlledSpeed * 8),
+      vy: Math.sin(angle) * (18 + centrifugePhysics.controlledSpeed * 8),
+      radius: 5.2,
+      oreType: typeName,
+      mass: type.mass,
+      active: true,
+      trail: []
+    });
+    updateParticleCount();
+    return true;
+  }
+
+  function updateParticleCount() {
+    const count = document.querySelector('#particle-count');
+    if (count) count.textContent = `${orePhysics.particles.filter((particle) => particle.active).length} / ${orePhysics.maximumActive}`;
+  }
+
+  function resolveParticleCollisions() {
+    for (let firstIndex = 0; firstIndex < orePhysics.particles.length; firstIndex += 1) {
+      const first = orePhysics.particles[firstIndex];
+      if (!first.active) continue;
+      for (let secondIndex = firstIndex + 1; secondIndex < orePhysics.particles.length; secondIndex += 1) {
+        const second = orePhysics.particles[secondIndex];
+        if (!second.active) continue;
+        const dx = second.x - first.x;
+        const dy = second.y - first.y;
+        const distanceSquared = dx * dx + dy * dy;
+        const minimumDistance = first.radius + second.radius;
+        if (distanceSquared <= 0 || distanceSquared >= minimumDistance * minimumDistance) continue;
+
+        const distance = Math.sqrt(distanceSquared);
+        const normalX = dx / distance;
+        const normalY = dy / distance;
+        const overlap = minimumDistance - distance;
+        const totalMass = first.mass + second.mass;
+        first.x -= normalX * overlap * (second.mass / totalMass);
+        first.y -= normalY * overlap * (second.mass / totalMass);
+        second.x += normalX * overlap * (first.mass / totalMass);
+        second.y += normalY * overlap * (first.mass / totalMass);
+
+        const relativeVelocityX = second.vx - first.vx;
+        const relativeVelocityY = second.vy - first.vy;
+        const velocityAlongNormal = relativeVelocityX * normalX + relativeVelocityY * normalY;
+        if (velocityAlongNormal >= 0) continue;
+        const impulse = -(1.72 * velocityAlongNormal) / (1 / first.mass + 1 / second.mass);
+        const impulseX = impulse * normalX;
+        const impulseY = impulse * normalY;
+        first.vx -= impulseX / first.mass;
+        first.vy -= impulseY / first.mass;
+        second.vx += impulseX / second.mass;
+        second.vy += impulseY / second.mass;
+      }
+    }
+  }
+
+  function updateOreParticles(deltaTime) {
+    const centerX = 480;
+    const centerY = 300;
+    const centrifugeRadius = 196;
+
+    for (const particle of orePhysics.particles) {
+      if (!particle.active) continue;
+      const relativeX = particle.x - centerX;
+      const relativeY = particle.y - centerY;
+      const distance = Math.max(12, Math.hypot(relativeX, relativeY));
+      const normalX = relativeX / distance;
+      const normalY = relativeY / distance;
+      const speedInfluence = centrifugePhysics.controlledSpeed;
+      const angularInfluence = centrifugePhysics.angularVelocity;
+
+      particle.vx += normalX * (4 + speedInfluence * 2.2) * deltaTime;
+      particle.vy += normalY * (4 + speedInfluence * 2.2) * deltaTime;
+      particle.vx += -normalY * angularInfluence * (1.8 + speedInfluence * 0.22) * deltaTime;
+      particle.vy += normalX * angularInfluence * (1.8 + speedInfluence * 0.22) * deltaTime;
+
+      particle.vx *= 1 - Math.min(0.72, deltaTime * 0.08);
+      particle.vy *= 1 - Math.min(0.72, deltaTime * 0.08);
+      particle.x += particle.vx * deltaTime;
+      particle.y += particle.vy * deltaTime;
+
+      if (!reduceMotion) {
+        particle.trail.unshift({ x: particle.x, y: particle.y });
+        if (particle.trail.length > 7) particle.trail.pop();
+      }
+
+      const particleDistance = Math.hypot(particle.x - centerX, particle.y - centerY);
+      if (particleDistance > centrifugeRadius - particle.radius) {
+        const boundaryX = (particle.x - centerX) / particleDistance;
+        const boundaryY = (particle.y - centerY) / particleDistance;
+        particle.x = centerX + boundaryX * (centrifugeRadius - particle.radius);
+        particle.y = centerY + boundaryY * (centrifugeRadius - particle.radius);
+        const outwardVelocity = particle.vx * boundaryX + particle.vy * boundaryY;
+        if (outwardVelocity > 0) {
+          particle.vx -= 1.58 * outwardVelocity * boundaryX;
+          particle.vy -= 1.58 * outwardVelocity * boundaryY;
+        }
+      }
+
+      if (
+        particle.x < particle.radius ||
+        particle.x > 960 - particle.radius ||
+        particle.y < particle.radius ||
+        particle.y > 600 - particle.radius
+      ) {
+        particle.active = false;
+      }
+    }
+    orePhysics.particles = orePhysics.particles.filter((particle) => particle.active);
+    resolveParticleCollisions();
+    updateParticleCount();
+  }
+
+  function renderOreParticles() {
+    context.save();
+    for (const particle of orePhysics.particles) {
+      if (!particle.active) continue;
+      const type = oreTypes[particle.oreType];
+      if (particle.trail.length > 1) {
+        context.beginPath();
+        for (let index = 0; index < particle.trail.length; index += 1) {
+          const point = particle.trail[index];
+          if (index === 0) context.moveTo(point.x, point.y);
+          else context.lineTo(point.x, point.y);
+        }
+        context.strokeStyle = type.glow;
+        context.globalAlpha = 0.16;
+        context.lineWidth = particle.radius * 0.55;
+        context.stroke();
+        context.globalAlpha = 1;
+      }
+
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius * 2.2, 0, Math.PI * 2);
+      context.fillStyle = type.glow;
+      context.globalAlpha = 0.12;
+      context.fill();
+      context.globalAlpha = 1;
+
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fillStyle = type.color;
+      context.shadowColor = type.glow;
+      context.shadowBlur = 11;
+      context.fill();
+      context.shadowBlur = 0;
+
+      context.beginPath();
+      context.arc(
+        particle.x - particle.radius * 0.28,
+        particle.y - particle.radius * 0.32,
+        particle.radius * 0.24,
+        0,
+        Math.PI * 2
+      );
+      context.fillStyle = 'rgba(255,255,255,.72)';
+      context.fill();
+    }
     context.restore();
   }
 
@@ -790,6 +981,7 @@
     );
     centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
     updateSpeedHud();
+    updateOreParticles(deltaTime);
     for (const axis of symmetrySystem.axes) {
       const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
       if (Math.abs(difference) < 0.001) {
@@ -916,6 +1108,7 @@
           centrifugePhysics.controlledSpeed - 0.35
         );
       }
+      if (actionTarget.dataset.action === 'release') releaseOreParticle();
     }
     const target = event.target.closest('[data-state-action]');
     if (!target) return;
@@ -928,6 +1121,9 @@
 
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
+    }
+    if (!event.repeat && key === ' ' && state === GameState.PLAYING) {
+      releaseOreParticle();
     }
     if (!event.repeat && key === 'e') {
       symmetrySystem.selectedIndex = (symmetrySystem.selectedIndex + 1) % symmetrySystem.axes.length;
@@ -1032,6 +1228,20 @@
         maximumSpeed: centrifugePhysics.maximumAngularVelocity
       };
     },
+    getOreParticles() {
+      return orePhysics.particles.map((particle) => ({
+        id: particle.id,
+        x: particle.x,
+        y: particle.y,
+        vx: particle.vx,
+        vy: particle.vy,
+        radius: particle.radius,
+        oreType: particle.oreType,
+        mass: particle.mass,
+        active: particle.active
+      }));
+    },
+    releaseOre: releaseOreParticle,
     setCentrifugeMaximumSpeed(speed) {
       if (!Number.isFinite(speed)) return false;
       centrifugePhysics.maximumAngularVelocity = Math.max(0.8, Math.min(3.8, speed));
