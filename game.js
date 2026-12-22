@@ -96,6 +96,51 @@
     spawnedTypes: ['ruby', 'sapphire', 'emerald', 'amethyst'],
     startingCollected: 0
   };
+  let levelOneTutorialIndex = 0;
+  const levelOneTutorialSteps = [
+    {
+      title: 'Welcome to Kaleido Centrifuge!',
+      text: 'Separate colorful ores into their matching collector rings. Begin by learning the centrifuge, controls, and four collectors.',
+      highlight: 'CENTRIFUGE',
+      detail: 'Rotate · control speed · align axes · release ores'
+    },
+    {
+      title: 'Turn the Centrifuge',
+      text: 'Use A or Left Arrow to turn counterclockwise. Use D or Right Arrow to turn clockwise. You can also drag with the mouse.',
+      highlight: 'ROTATION',
+      detail: 'A / ←  ·  D / →  ·  Mouse drag'
+    },
+    {
+      title: 'Control its Speed',
+      text: 'Use W or Up Arrow to increase speed gradually. Use S or Down Arrow to decrease speed and stabilize the machine.',
+      highlight: 'SPEED',
+      detail: 'W / ↑ increase  ·  S / ↓ decrease'
+    },
+    {
+      title: 'Adjust the Symmetry Axes',
+      text: 'Press E to select another axis. Click near the centrifuge to select an axis, then drag to adjust its angle.',
+      highlight: 'SYMMETRY AXIS',
+      detail: 'E select  ·  Click select  ·  Drag adjust'
+    },
+    {
+      title: 'Release Ores',
+      text: 'Press Space or use the Release button to launch one ore from the central centrifuge.',
+      highlight: 'RELEASE',
+      detail: 'SPACE  ·  RELEASE BUTTON'
+    },
+    {
+      title: 'Read the Four Collectors',
+      text: 'Ruby is red, Sapphire is blue, Emerald is green, and Amethyst is purple. Find each matching outer ring.',
+      highlight: 'COLLECTORS',
+      detail: 'Ruby · Sapphire · Emerald · Amethyst'
+    },
+    {
+      title: 'Make the Match',
+      text: 'Rotate and align each ore toward its matching collector. Correct collection is counted; wrong collectors reject ores.',
+      highlight: 'OBJECTIVE',
+      detail: 'Match · Collect · Complete 8 ores'
+    }
+  ];
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -1335,23 +1380,7 @@
           </div>
           <div class="panel-actions"><button class="secondary-button" data-state-action="MENU">BACK</button></div>
         </section>`,
-      [GameState.TUTORIAL]: `
-        <section class="screen-panel">
-          <div class="panel-sigil">✣</div>
-          <div class="panel-kicker">FIELD GUIDE</div>
-          <h2>How to Play</h2>
-          <p>Engine controls are prepared for future centrifuge mechanics.</p>
-          <div class="instruction-grid">
-            <div class="instruction"><kbd>A</kbd>/<kbd>D</kbd> Rotate input</div>
-            <div class="instruction"><kbd>W</kbd>/<kbd>S</kbd> Speed input</div>
-            <div class="instruction"><kbd>SPACE</kbd> Release input</div>
-            <div class="instruction"><kbd>ESC</kbd> Pause</div>
-          </div>
-          <div class="panel-actions">
-            <button class="primary-button" data-state-action="PLAYING">START ENGINE</button>
-            <button class="secondary-button" data-state-action="LEVEL_SELECT">BACK</button>
-          </div>
-        </section>`,
+      [GameState.TUTORIAL]: renderLevelOneTutorial(),
       [GameState.PLAYING]: '',
       [GameState.PAUSED]: `
         <section class="screen-panel">
@@ -1389,12 +1418,64 @@
     }
   }
 
+  function renderLevelOneTutorial() {
+    const step = levelOneTutorialSteps[levelOneTutorialIndex];
+    const colors = [
+      '<span class="tutorial-ore ruby">Ruby</span>',
+      '<span class="tutorial-ore sapphire">Sapphire</span>',
+      '<span class="tutorial-ore emerald">Emerald</span>',
+      '<span class="tutorial-ore amethyst">Amethyst</span>'
+    ].join('');
+    return `
+      <section class="screen-panel tutorial-panel">
+        <div class="tutorial-progress">STEP ${levelOneTutorialIndex + 1} / ${levelOneTutorialSteps.length}</div>
+        <div class="panel-sigil">✣</div>
+        <div class="panel-kicker">LEVEL 1 · FIRST SPIN</div>
+        <h2>${step.title}</h2>
+        <p>${step.text}</p>
+        <div class="tutorial-highlight"><span>${step.highlight}</span><strong>${step.detail}</strong></div>
+        ${levelOneTutorialIndex === 5 ? `<div class="tutorial-ores">${colors}</div>` : ''}
+        <div class="tutorial-controls">
+          <span><kbd>A</kbd>/<kbd>←</kbd> CCW</span>
+          <span><kbd>D</kbd>/<kbd>→</kbd> CW</span>
+          <span><kbd>W</kbd>/<kbd>↑</kbd> Faster</span>
+          <span><kbd>S</kbd>/<kbd>↓</kbd> Slower</span>
+          <span><kbd>Space</kbd> Release</span>
+          <span><kbd>E</kbd> Axis</span>
+          <span><kbd>R</kbd> Restart</span>
+          <span><kbd>ESC</kbd> Pause</span>
+        </div>
+        <div class="panel-actions tutorial-actions">
+          <button class="secondary-button" data-tutorial-action="previous" ${levelOneTutorialIndex === 0 ? 'disabled' : ''}>PREVIOUS</button>
+          ${levelOneTutorialIndex === levelOneTutorialSteps.length - 1
+            ? '<button class="primary-button" data-tutorial-action="start">START LEVEL</button>'
+            : '<button class="primary-button" data-tutorial-action="next">NEXT</button>'}
+          <button class="secondary-button" data-tutorial-action="skip">SKIP TUTORIAL</button>
+        </div>
+      </section>`;
+  }
+
   function handleStateAction(action) {
     if (!Object.values(GameState).includes(action)) return;
     setState(action);
   }
 
   const onStateAction = (event) => {
+    const tutorialTarget = event.target.closest('[data-tutorial-action]');
+    if (tutorialTarget) {
+      const action = tutorialTarget.dataset.tutorialAction;
+      if (action === 'previous' && levelOneTutorialIndex > 0) {
+        levelOneTutorialIndex -= 1;
+        updateInterface();
+      } else if (action === 'next' && levelOneTutorialIndex < levelOneTutorialSteps.length - 1) {
+        levelOneTutorialIndex += 1;
+        updateInterface();
+      } else if (action === 'skip' || action === 'start') {
+        levelOneTutorialIndex = 0;
+        setState(GameState.PLAYING);
+      }
+      return;
+    }
     const actionTarget = event.target.closest('[data-action]');
     if (actionTarget) {
       if (actionTarget.dataset.action === 'faster') {

@@ -556,6 +556,39 @@ kbd { border-color: rgba(230,189,114,.42); color: var(--gold-bright); background
 [data-screen-action="next"],
 [data-screen-action="menu"] { isolation: isolate; }
 
+.tutorial-panel { width: min(620px, calc(100% - 34px)); }
+.tutorial-progress { color: var(--gold-bright); font: 9px var(--mono); letter-spacing: .16em; }
+.tutorial-highlight {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: center;
+  margin: 18px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(114,221,255,.24);
+  border-radius: 8px;
+  background: rgba(114,221,255,.045);
+  text-align: left;
+}
+.tutorial-highlight span { color: var(--gold-bright); font: 8px var(--mono); letter-spacing: .12em; }
+.tutorial-highlight strong { color: #cfcae1; font: 9px var(--mono); }
+.tutorial-controls {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+.tutorial-controls span { color: #b8b2c7; font-size: 8px; }
+.tutorial-ores { display: flex; justify-content: center; gap: 7px; flex-wrap: wrap; margin: 12px 0; }
+.tutorial-ore { padding: 5px 8px; border: 1px solid currentColor; border-radius: 999px; font: 8px var(--mono); }
+.tutorial-ore.ruby { color: #ff4f61; }
+.tutorial-ore.sapphire { color: #55a9ff; }
+.tutorial-ore.emerald { color: #42d68b; }
+.tutorial-ore.amethyst { color: #bd72ff; }
+.tutorial-actions { gap: 7px; }
+.tutorial-actions button { min-height: 40px; padding-inline: 13px; }
+.tutorial-actions button:disabled { opacity: .38; cursor: not-allowed; transform: none; }
+
 /* Respect reduced-motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -612,4 +645,6 @@ kbd { border-color: rgba(230,189,114,.42); color: var(--gold-bright); background
   .dock-button { min-width: 47px; }
   .release-button { min-width: 68px; }
   .corner-actions { bottom: 71px; }
+  .tutorial-controls { grid-template-columns: repeat(2, 1fr); }
+  .tutorial-highlight { grid-template-columns: 1fr; }
 }
