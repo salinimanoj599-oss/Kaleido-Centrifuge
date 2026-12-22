@@ -252,6 +252,7 @@
     if (!levelOne.active || state !== GameState.PLAYING) return;
     levelOne.elapsed += deltaTime;
     const collected = getLevelOneCollectedCount();
+    updateLevelOneHudVisibility();
     updateLevelOneHud(collected);
     if (collected >= levelOne.target && !levelOne.completed) {
       levelOne.completed = true;
@@ -325,12 +326,23 @@
     const progressFill = document.querySelector('#progress-fill');
     const timerValue = document.querySelector('#timer-value');
     const targetCaption = document.querySelector('#target-caption');
+    const laneProgress = document.querySelector('#lane-progress');
+    const laneOneCount = document.querySelector('#lane-one-count');
+    const laneTwoCount = document.querySelector('#lane-two-count');
     if (levelName) levelName.textContent = 'LEVEL 02';
     if (levelSubtitle) levelSubtitle.textContent = levelTwo.title;
     if (progressValue) progressValue.textContent = `${collected} / ${levelTwo.target}`;
     if (progressFill) progressFill.style.width = `${Math.min(100, collected / levelTwo.target * 100)}%`;
     if (timerValue) timerValue.textContent = formatElapsed(remaining);
     if (targetCaption) targetCaption.textContent = `Lane I ${levelTwo.lanes.one} · Lane II ${levelTwo.lanes.two} · ${levelTwo.target - collected} remain`;
+    if (laneProgress) laneProgress.hidden = false;
+    if (laneOneCount) laneOneCount.textContent = levelTwo.lanes.one;
+    if (laneTwoCount) laneTwoCount.textContent = levelTwo.lanes.two;
+  }
+
+  function updateLevelOneHudVisibility() {
+    const laneProgress = document.querySelector('#lane-progress');
+    if (laneProgress) laneProgress.hidden = activeLevel !== 2;
   }
 
   function resizeCanvas() {
@@ -1063,12 +1075,15 @@
     const lane = activeLevel === 2 ? (orePhysics.releaseIndex % 2 === 0 ? 2 : 1) : 1;
     const axisAngle = getSelectedWorldAxisAngle();
     const offset = ((orePhysics.releaseIndex % 3) - 1) * 0.12;
-    const angle = axisAngle + offset;
+    const angle = activeLevel === 2
+      ? (lane === 1 ? Math.PI * 0.25 + offset : Math.PI * 0.75 + offset)
+      : axisAngle + offset;
+    const laneStartX = lane === 1 ? 18 : -18;
     orePhysics.particles.push({
       id: orePhysics.nextId++,
-      x: 480 + Math.cos(angle) * 18,
+      x: 480 + laneStartX,
       y: 300 + Math.sin(angle) * 18,
-      vx: Math.cos(angle) * (18 + centrifugePhysics.controlledSpeed * 8),
+      vx: (lane === 1 ? 1 : -1) * Math.abs(Math.cos(angle) * (18 + centrifugePhysics.controlledSpeed * 8)),
       vy: Math.sin(angle) * (18 + centrifugePhysics.controlledSpeed * 8),
       radius: 5.2,
       oreType: typeName,
@@ -1149,6 +1164,17 @@
       particle.x += particle.vx * deltaTime;
       particle.y += particle.vy * deltaTime;
 
+      if (activeLevel === 2) {
+        const laneBoundary = centerX;
+        if (particle.lane === 1 && particle.x < laneBoundary + particle.radius) {
+          particle.x = laneBoundary + particle.radius;
+          particle.vx = Math.abs(particle.vx) * 0.82;
+        } else if (particle.lane === 2 && particle.x > laneBoundary - particle.radius) {
+          particle.x = laneBoundary - particle.radius;
+          particle.vx = -Math.abs(particle.vx) * 0.82;
+        }
+      }
+
       if (!reduceMotion) {
         particle.trail.unshift({ x: particle.x, y: particle.y });
         if (particle.trail.length > 7) particle.trail.pop();
@@ -1206,7 +1232,9 @@
     const sector = collectorSystem.sectors[matchedSector];
     if (!sector || smallestAngleDistance > Math.PI / 4) return;
     if (particle.collected) return;
-    if (sector.oreType === particle.oreType) {
+    const laneForSector = ['ruby', 'sapphire'].includes(sector.oreType) ? 1 : 2;
+    const laneMatches = activeLevel !== 2 || particle.lane === laneForSector;
+    if (sector.oreType === particle.oreType && laneMatches) {
       particle.collected = true;
       collectorSystem.collected[particle.oreType] += 1;
       if (activeLevel === 2) {
@@ -1220,7 +1248,7 @@
         life: 1.35
       };
       particle.active = false;
-    } else {
+    } else if (!laneMatches || sector.oreType !== particle.oreType) {
       if (!particle.wrongCollectorCooldown || particle.wrongCollectorCooldown <= 0) {
         particle.wrongCollectorCooldown = 1.2;
         collectorSystem.warnings.push({ sectorIndex: matchedSector, life: 0.8 });
