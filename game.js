@@ -40,11 +40,35 @@
   let lastTimestamp = 0;
   let elapsedTime = 0;
   let viewport = { width: 0, height: 0, dpr: 1, scale: 1, offsetX: 0, offsetY: 0 };
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let reduceMotion = reducedMotionQuery.matches;
+
+  const backgroundParticles = Array.from({ length: 42 }, (_, index) => {
+    const seed = (index * 16807) % 2147483647;
+    const random = (offset) => {
+      const value = (seed * (offset + 17)) % 1000;
+      return value / 1000;
+    };
+    return {
+      x: random(1),
+      y: random(2),
+      radius: 0.55 + random(3) * 1.35,
+      speed: 0.004 + random(4) * 0.012,
+      drift: (random(5) - 0.5) * 0.006,
+      phase: random(6) * Math.PI * 2,
+      blue: random(7) > 0.72
+    };
+  });
 
   const input = {
     keys: new Set(),
     pointer: { down: false, x: 0, y: 0 }
   };
+
+  const onMotionPreferenceChange = (event) => {
+    reduceMotion = event.matches;
+  };
+  reducedMotionQuery.addEventListener?.('change', onMotionPreferenceChange);
 
   function canTransition(nextState) {
     return TRANSITIONS[state]?.includes(nextState) ?? false;
@@ -92,6 +116,128 @@
     context.roundRect(x, y, width, height, radius);
   }
 
+  function renderSoftLighting() {
+    const width = viewport.width;
+    const height = viewport.height;
+
+    const goldLight = context.createRadialGradient(
+      width * 0.5,
+      height * 0.47,
+      0,
+      width * 0.5,
+      height * 0.47,
+      Math.min(width, height) * 0.46
+    );
+    goldLight.addColorStop(0, 'rgba(230, 189, 114, 0.075)');
+    goldLight.addColorStop(0.55, 'rgba(167, 140, 255, 0.025)');
+    goldLight.addColorStop(1, 'rgba(9, 9, 26, 0)');
+    context.fillStyle = goldLight;
+    context.fillRect(0, 0, width, height);
+
+    const upperLight = context.createRadialGradient(
+      width * 0.16,
+      height * 0.12,
+      0,
+      width * 0.16,
+      height * 0.12,
+      Math.min(width, height) * 0.32
+    );
+    upperLight.addColorStop(0, 'rgba(114, 221, 255, 0.045)');
+    upperLight.addColorStop(1, 'rgba(114, 221, 255, 0)');
+    context.fillStyle = upperLight;
+    context.fillRect(0, 0, width, height);
+  }
+
+  function renderStainedGlassPatterns() {
+    const width = viewport.width;
+    const height = viewport.height;
+    const centerX = width * 0.5;
+    const centerY = height * 0.5;
+    const baseRadius = Math.min(width, height) * 0.29;
+    const motionTime = reduceMotion ? 0 : elapsedTime;
+
+    context.save();
+    context.translate(centerX, centerY);
+    context.rotate(motionTime * 0.0025);
+    context.setLineDash([2, 8]);
+    context.lineWidth = 1;
+
+    for (let ring = 0; ring < 3; ring += 1) {
+      context.beginPath();
+      context.arc(0, 0, baseRadius * (0.72 + ring * 0.16), 0, Math.PI * 2);
+      context.strokeStyle = ring === 1
+        ? 'rgba(114, 221, 255, 0.055)'
+        : 'rgba(230, 189, 114, 0.045)';
+      context.stroke();
+    }
+
+    context.setLineDash([]);
+    for (let index = 0; index < 12; index += 1) {
+      const angle = (Math.PI * 2 * index) / 12;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * baseRadius * 0.52, Math.sin(angle) * baseRadius * 0.52);
+      context.lineTo(Math.cos(angle) * baseRadius * 1.18, Math.sin(angle) * baseRadius * 1.18);
+      context.strokeStyle = index % 3 === 0
+        ? 'rgba(167, 140, 255, 0.07)'
+        : 'rgba(230, 189, 114, 0.035)';
+      context.stroke();
+    }
+
+    context.restore();
+  }
+
+  function renderEnergyWaves() {
+    const width = viewport.width;
+    const height = viewport.height;
+    const time = reduceMotion ? 0 : elapsedTime;
+
+    context.save();
+    context.globalCompositeOperation = 'screen';
+    for (let index = 0; index < 3; index += 1) {
+      const progress = ((time * (0.08 + index * 0.012) + index * 0.31) % 1);
+      const radius = Math.min(width, height) * (0.12 + progress * 0.33);
+      context.beginPath();
+      context.arc(width * 0.5, height * 0.5, radius, 0, Math.PI * 2);
+      context.strokeStyle = `rgba(${index === 1 ? '114, 221, 255' : '167, 140, 255'}, ${0.045 * (1 - progress)})`;
+      context.lineWidth = 1.2;
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function renderBackgroundParticles() {
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    for (const particle of backgroundParticles) {
+      const x = particle.x * viewport.width;
+      const baseY = particle.y * viewport.height;
+      const motionOffset = reduceMotion ? 0 : Math.sin(elapsedTime * 0.55 + particle.phase) * 4.5;
+      const y = baseY + motionOffset;
+      const twinkle = reduceMotion ? 0.48 : 0.28 + (Math.sin(elapsedTime * 1.15 + particle.phase) + 1) * 0.22;
+
+      context.beginPath();
+      context.arc(x, y, particle.radius * (particle.blue ? 1.15 : 1), 0, Math.PI * 2);
+      context.fillStyle = particle.blue
+        ? `rgba(114, 221, 255, ${twinkle * 0.72})`
+        : `rgba(211, 190, 255, ${twinkle * 0.52})`;
+      context.shadowColor = particle.blue ? '#72ddff' : '#b7a1ff';
+      context.shadowBlur = particle.blue ? 7 : 5;
+      context.fill();
+
+      if (twinkle > 0.62) {
+        context.beginPath();
+        context.moveTo(x - particle.radius * 3, y);
+        context.lineTo(x + particle.radius * 3, y);
+        context.moveTo(x, y - particle.radius * 3);
+        context.lineTo(x, y + particle.radius * 3);
+        context.strokeStyle = particle.blue ? 'rgba(114,221,255,.16)' : 'rgba(230,189,114,.13)';
+        context.lineWidth = 0.55;
+        context.stroke();
+      }
+    }
+    context.restore();
+  }
+
   function renderBackground() {
     const gradient = context.createRadialGradient(
       viewport.width * 0.5,
@@ -106,6 +252,10 @@
     gradient.addColorStop(1, '#09091a');
     context.fillStyle = gradient;
     context.fillRect(0, 0, viewport.width, viewport.height);
+    renderSoftLighting();
+    renderStainedGlassPatterns();
+    renderEnergyWaves();
+    renderBackgroundParticles();
 
     context.save();
     context.strokeStyle = 'rgba(230, 189, 114, 0.34)';
@@ -183,6 +333,15 @@
 
   function update(deltaTime) {
     elapsedTime += deltaTime;
+    if (!reduceMotion) {
+      for (const particle of backgroundParticles) {
+        particle.y -= particle.speed * deltaTime;
+        particle.x += particle.drift * deltaTime;
+        if (particle.y < -0.025) particle.y = 1.025;
+        if (particle.x < -0.025) particle.x = 1.025;
+        if (particle.x > 1.025) particle.x = -0.025;
+      }
+    }
   }
 
   function animationLoop(timestamp) {
@@ -348,6 +507,7 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      reducedMotionQuery.removeEventListener?.('change', onMotionPreferenceChange);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
