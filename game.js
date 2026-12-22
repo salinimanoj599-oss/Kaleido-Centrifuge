@@ -47,6 +47,15 @@
     angularAcceleration: 3.6,
     angularFriction: 1.18
   };
+  const symmetrySystem = {
+    axes: [
+      { angle: 0, targetAngle: 0 },
+      { angle: Math.PI / 2, targetAngle: Math.PI / 2 },
+      { angle: Math.PI, targetAngle: Math.PI }
+    ],
+    selectedIndex: 0,
+    dragging: false
+  };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -513,6 +522,63 @@
     }
   }
 
+  function normalizeAxisAngle(angle) {
+    if (!Number.isFinite(angle)) return 0;
+    let normalized = angle % (Math.PI * 2);
+    if (normalized > Math.PI) normalized -= Math.PI * 2;
+    if (normalized < -Math.PI) normalized += Math.PI * 2;
+    return normalized;
+  }
+
+  function shortestAngleDistance(from, to) {
+    return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  }
+
+  function renderSymmetryAxes() {
+    const time = reduceMotion ? 0 : elapsedTime;
+    const pulse = reduceMotion ? 1 : 0.82 + Math.sin(time * 2.8) * 0.18;
+
+    for (let axisIndex = 0; axisIndex < symmetrySystem.axes.length; axisIndex += 1) {
+      const axis = symmetrySystem.axes[axisIndex];
+      const worldAngle = normalizeAxisAngle(centrifugePhysics.angle + axis.angle);
+      const selected = axisIndex === symmetrySystem.selectedIndex;
+      const rayLength = 68;
+
+      context.save();
+      context.rotate(worldAngle);
+      context.beginPath();
+      context.moveTo(-rayLength, 0);
+      context.lineTo(rayLength, 0);
+      context.strokeStyle = selected ? `rgba(114, 221, 255, ${0.92 * pulse})` : 'rgba(114, 221, 255, 0.42)';
+      context.lineWidth = selected ? 3 : 1.5;
+      context.shadowColor = selected ? '#72ddff' : '#9d87ff';
+      context.shadowBlur = selected ? 16 : 7;
+      context.stroke();
+      context.shadowBlur = 0;
+
+      for (const side of [-1, 1]) {
+        context.beginPath();
+        context.moveTo(side * (rayLength - 7), -5);
+        context.lineTo(side * rayLength, 0);
+        context.lineTo(side * (rayLength - 7), 5);
+        context.closePath();
+        context.fillStyle = selected ? '#ffe7ad' : '#a99063';
+        context.fill();
+        context.strokeStyle = selected ? '#72ddff' : '#d7b96f';
+        context.lineWidth = 1;
+        context.stroke();
+      }
+      context.restore();
+    }
+
+    context.beginPath();
+    context.arc(0, 0, 7, 0, Math.PI * 2);
+    context.fillStyle = '#ffe7ad';
+    context.shadowColor = '#72ddff';
+    context.shadowBlur = 12;
+    context.fill();
+  }
+
   function renderCentrifuge(centerX, centerY) {
     const time = reduceMotion ? 0 : elapsedTime;
     const pulse = reduceMotion ? 0.86 : 0.82 + Math.sin(time * 2.4) * 0.12;
@@ -551,6 +617,8 @@
       context.stroke();
     }
     context.restore();
+
+    renderSymmetryAxes();
 
     context.beginPath();
     context.arc(0, 0, 21, 0, Math.PI * 2);
@@ -660,6 +728,15 @@
       Math.min(centrifugePhysics.maximumAngularVelocity, centrifugePhysics.angularVelocity)
     );
     centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
+    for (const axis of symmetrySystem.axes) {
+      const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
+      if (Math.abs(difference) < 0.001) {
+        axis.angle = normalizeAxisAngle(axis.targetAngle);
+      } else {
+        axis.angle = normalizeAxisAngle(axis.angle + difference * Math.min(1, deltaTime * 10));
+        axis.targetAngle = normalizeAxisAngle(axis.targetAngle);
+      }
+    }
 
     if (!reduceMotion) {
       for (const particle of backgroundParticles) {
@@ -775,6 +852,9 @@
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
     }
+    if (!event.repeat && key === 'e') {
+      symmetrySystem.selectedIndex = (symmetrySystem.selectedIndex + 1) % symmetrySystem.axes.length;
+    }
     if (!event.repeat && (key === 'w' || key === 'ArrowUp')) {
       centrifugePhysics.maximumAngularVelocity = Math.min(3.8, centrifugePhysics.maximumAngularVelocity + 0.35);
     }
@@ -797,17 +877,50 @@
     input.pointer.down = true;
     input.pointer.x = event.clientX - rect.left;
     input.pointer.y = event.clientY - rect.top;
+    const worldX = (input.pointer.x - viewport.offsetX) / viewport.scale;
+    const worldY = (input.pointer.y - viewport.offsetY) / viewport.scale;
+    const centerX = 480;
+    const centerY = 300;
+    const relativeX = worldX - centerX;
+    const relativeY = worldY - centerY;
+
+    if (Math.hypot(relativeX, relativeY) <= 78) {
+      const pointerAngle = normalizeAxisAngle(Math.atan2(relativeY, relativeX));
+      let nearestIndex = 0;
+      let nearestDistance = Infinity;
+      symmetrySystem.axes.forEach((axis, index) => {
+        const worldAxisAngle = normalizeAxisAngle(centrifugePhysics.angle + axis.angle);
+        const distance = Math.abs(shortestAngleDistance(worldAxisAngle, pointerAngle));
+        const oppositeDistance = Math.abs(shortestAngleDistance(normalizeAxisAngle(worldAxisAngle + Math.PI), pointerAngle));
+        if (Math.min(distance, oppositeDistance) < nearestDistance) {
+          nearestDistance = Math.min(distance, oppositeDistance);
+          nearestIndex = index;
+        }
+      });
+      symmetrySystem.selectedIndex = nearestIndex;
+      symmetrySystem.dragging = true;
+    } else {
+      symmetrySystem.dragging = false;
+    }
   };
 
   const onPointerMove = (event) => {
-    if (!input.pointer.down) return;
+    if (!input.pointer.down || !symmetrySystem.dragging) return;
     const rect = canvas.getBoundingClientRect();
     input.pointer.x = event.clientX - rect.left;
     input.pointer.y = event.clientY - rect.top;
+    const worldX = (input.pointer.x - viewport.offsetX) / viewport.scale;
+    const worldY = (input.pointer.y - viewport.offsetY) / viewport.scale;
+    const pointerAngle = normalizeAxisAngle(Math.atan2(worldY - 300, worldX - 480));
+    if (Math.hypot(worldX - 480, worldY - 300) > 15) {
+      const selectedAxis = symmetrySystem.axes[symmetrySystem.selectedIndex];
+      selectedAxis.targetAngle = normalizeAxisAngle(pointerAngle - centrifugePhysics.angle);
+    }
   };
 
   const onPointerUp = () => {
     input.pointer.down = false;
+    symmetrySystem.dragging = false;
   };
 
   const onResize = () => resizeCanvas();
@@ -856,6 +969,18 @@
         Math.min(centrifugePhysics.maximumAngularVelocity, centrifugePhysics.angularVelocity)
       );
       return true;
+    },
+    getSymmetryAxes() {
+      return {
+        selectedIndex: symmetrySystem.selectedIndex,
+        axes: symmetrySystem.axes.map((axis, index) => ({
+          index,
+          localAngle: axis.angle,
+          targetAngle: axis.targetAngle,
+          worldAngle: normalizeAxisAngle(centrifugePhysics.angle + axis.angle),
+          selected: index === symmetrySystem.selectedIndex
+        }))
+      };
     },
     destroy() {
       cancelAnimationFrame(animationFrameId);
