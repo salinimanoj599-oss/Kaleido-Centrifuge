@@ -40,6 +40,13 @@
   let lastTimestamp = 0;
   let elapsedTime = 0;
   let viewport = { width: 0, height: 0, dpr: 1, scale: 1, offsetX: 0, offsetY: 0 };
+  const centrifugePhysics = {
+    angle: 0,
+    angularVelocity: 0,
+    maximumAngularVelocity: 2.8,
+    angularAcceleration: 3.6,
+    angularFriction: 1.18
+  };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -509,7 +516,7 @@
   function renderCentrifuge(centerX, centerY) {
     const time = reduceMotion ? 0 : elapsedTime;
     const pulse = reduceMotion ? 0.86 : 0.82 + Math.sin(time * 2.4) * 0.12;
-    const decorativeRotation = time * 0.16;
+    const decorativeRotation = centrifugePhysics.angle;
     const armCount = 8;
 
     context.save();
@@ -633,6 +640,27 @@
 
   function update(deltaTime) {
     elapsedTime += deltaTime;
+    const clockwise = input.keys.has('d') || input.keys.has('ArrowRight');
+    const counterclockwise = input.keys.has('a') || input.keys.has('ArrowLeft');
+    const inputDirection = (clockwise ? 1 : 0) - (counterclockwise ? 1 : 0);
+
+    if (inputDirection !== 0) {
+      centrifugePhysics.angularVelocity += inputDirection * centrifugePhysics.angularAcceleration * deltaTime;
+    } else {
+      const frictionStep = centrifugePhysics.angularFriction * deltaTime;
+      if (Math.abs(centrifugePhysics.angularVelocity) <= frictionStep) {
+        centrifugePhysics.angularVelocity = 0;
+      } else {
+        centrifugePhysics.angularVelocity -= Math.sign(centrifugePhysics.angularVelocity) * frictionStep;
+      }
+    }
+
+    centrifugePhysics.angularVelocity = Math.max(
+      -centrifugePhysics.maximumAngularVelocity,
+      Math.min(centrifugePhysics.maximumAngularVelocity, centrifugePhysics.angularVelocity)
+    );
+    centrifugePhysics.angle = (centrifugePhysics.angle + centrifugePhysics.angularVelocity * deltaTime) % (Math.PI * 2);
+
     if (!reduceMotion) {
       for (const particle of backgroundParticles) {
         particle.y -= particle.speed * deltaTime;
@@ -747,6 +775,12 @@
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
     }
+    if (!event.repeat && (key === 'w' || key === 'ArrowUp')) {
+      centrifugePhysics.maximumAngularVelocity = Math.min(3.8, centrifugePhysics.maximumAngularVelocity + 0.35);
+    }
+    if (!event.repeat && (key === 's' || key === 'ArrowDown')) {
+      centrifugePhysics.maximumAngularVelocity = Math.max(0.8, centrifugePhysics.maximumAngularVelocity - 0.35);
+    }
     if (event.key === 'Escape' && !event.repeat) {
       if (state === GameState.PLAYING) setState(GameState.PAUSED);
       else if (state === GameState.PAUSED) setState(GameState.PLAYING);
@@ -801,6 +835,28 @@
     setState,
     getState: () => state,
     getElapsedTime: () => elapsedTime,
+    getCentrifugeRotation() {
+      return {
+        angle: centrifugePhysics.angle,
+        angularVelocity: centrifugePhysics.angularVelocity,
+        direction: centrifugePhysics.angularVelocity > 0.001
+          ? 'clockwise'
+          : centrifugePhysics.angularVelocity < -0.001
+            ? 'counterclockwise'
+            : 'stopped',
+        speed: Math.abs(centrifugePhysics.angularVelocity),
+        maximumSpeed: centrifugePhysics.maximumAngularVelocity
+      };
+    },
+    setCentrifugeMaximumSpeed(speed) {
+      if (!Number.isFinite(speed)) return false;
+      centrifugePhysics.maximumAngularVelocity = Math.max(0.8, Math.min(3.8, speed));
+      centrifugePhysics.angularVelocity = Math.max(
+        -centrifugePhysics.maximumAngularVelocity,
+        Math.min(centrifugePhysics.maximumAngularVelocity, centrifugePhysics.angularVelocity)
+      );
+      return true;
+    },
     destroy() {
       cancelAnimationFrame(animationFrameId);
       document.removeEventListener('click', onStateAction);
