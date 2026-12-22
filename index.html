@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#100e20">
+    <meta name="description" content="Guide the shards of a magical centrifuge through a living rose window in Kaleido Centrifuge.">
+    <title>Kaleido Centrifuge — G1276</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Kaleido Centrifuge home">
+          <span class="brand-mark" aria-hidden="true">✦</span>
+          <span><strong>KALEIDO</strong><small>CENTRIFUGE</small></span>
+        </a>
+        <div class="topbar-meta">
+          <span class="chapter-label">THE GLASSWORKS</span>
+          <button class="icon-button" id="sound-toggle" type="button" aria-label="Toggle sound" title="Toggle sound">♫</button>
+        </div>
+      </header>
+
+      <section class="game-layout" aria-label="Kaleido Centrifuge game">
+        <div class="stage">
+          <canvas id="game-canvas" aria-label="Top-down stained glass centrifuge game"></canvas>
+          <div class="stage-vignette" aria-hidden="true"></div>
+          <div class="screen-layer" id="screen-layer" aria-live="polite"></div>
+          <div class="hud" id="hud" hidden>
+            <div class="hud-top">
+              <div class="hud-card level-card">
+                <span class="eyebrow">CURRENT EXPERIMENT</span>
+                <strong id="level-name">LEVEL 01</strong>
+                <span id="level-subtitle">The Quiet Bloom</span>
+              </div>
+              <div class="hud-card progress-card">
+                <span class="eyebrow">SHARDS CATALOGUED</span>
+                <strong id="progress-value">0 / 4</strong>
+                <div class="progress-track"><span id="progress-fill"></span></div>
+              </div>
+              <div class="hud-card timer-card">
+                <span class="eyebrow">ELAPSED</span>
+                <strong id="timer-value">00:00</strong>
+              </div>
+            </div>
+
+            <div class="hud-side hud-left">
+              <div class="hud-card instrument-card">
+                <div class="instrument-heading"><span class="eyebrow">ROTATION</span><strong id="direction-value">CLOCKWISE</strong></div>
+                <div class="speed-row"><span class="speed-orb" aria-hidden="true"></span><strong id="speed-value">0.8</strong><span>× SPEED</span></div>
+                <div class="speed-controls">
+                  <button class="control-button small" data-action="slower" type="button" aria-label="Decrease speed">−</button>
+                  <div class="speed-track"><span id="speed-fill"></span></div>
+                  <button class="control-button small" data-action="faster" type="button" aria-label="Increase speed">+</button>
+                </div>
+              </div>
+              <div class="hud-card axis-card">
+                <span class="eyebrow">SYMMETRY AXIS</span>
+                <strong id="axis-value">00°</strong>
+                <span class="axis-hint">E / AXIS BUTTON TO TURN</span>
+              </div>
+            </div>
+
+            <div class="hud-side hud-right">
+              <div class="hud-card noise-card" id="noise-card">
+                <div class="noise-heading"><span class="eyebrow">SENTRY NOISE</span><strong id="noise-label">QUIET</strong></div>
+                <div class="noise-track"><span id="noise-fill"></span><i></i></div>
+                <span class="noise-caption" id="sentry-status">Sentries are dozing</span>
+              </div>
+              <div class="hud-card target-card">
+                <span class="eyebrow">NEXT SHARD</span>
+                <div class="target-row"><span class="ore-swatch" id="target-swatch"></span><strong id="target-label">—</strong></div>
+                <span class="target-caption" id="target-caption">Release when aligned</span>
+              </div>
+            </div>
+
+            <div class="control-dock" aria-label="Game controls">
+              <button class="dock-button rotate-button" data-action="rotate-left" type="button" aria-label="Rotate counterclockwise"><span>↶</span><small>TURN LEFT</small></button>
+              <button class="dock-button axis-button" data-action="axis" type="button" aria-label="Adjust symmetry axis"><span>✣</span><small>AXIS <kbd>E</kbd></small></button>
+              <button class="dock-button release-button" data-action="release" type="button"><span>✦</span><small>RELEASE <kbd>SPACE</kbd></small></button>
+              <button class="dock-button rotate-button" data-action="rotate-right" type="button" aria-label="Rotate clockwise"><span>↷</span><small>TURN RIGHT</small></button>
+            </div>
+
+            <div class="corner-actions">
+              <button class="text-button" data-action="restart" type="button">↻ <span>RESTART</span> <kbd>R</kbd></button>
+              <button class="text-button" data-action="pause" type="button">Ⅱ <span>PAUSE</span> <kbd>ESC</kbd></button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="footer-bar">
+          <span><i class="status-dot"></i> <span id="footer-status">CENTRIFUGE ONLINE</span></span>
+          <span class="footer-controls">A / D TURN <b>·</b> W / S SPEED <b>·</b> SPACE RELEASE <b>·</b> E AXIS</span>
+          <span>G1276 <b>·</b> BUILD 01</span>
+        </footer>
+      </section>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>
