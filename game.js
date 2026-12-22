@@ -106,6 +106,45 @@
     completed: false,
     lanes: { one: 0, two: 0 }
   };
+  const sentrySystem = {
+    sentries: [
+      {
+        id: 'azur-guard',
+        name: 'Azur Guard',
+        baseY: 208,
+        position: 355,
+        patrolStart: 330,
+        patrolEnd: 630,
+        direction: 1,
+        speed: 38,
+        color: '#72ddff',
+        state: 'Patrolling',
+        patrolOrigin: { x: 355, y: 208 },
+        investigationTarget: null,
+        returnTimer: 0,
+        detectionRadius: 82,
+        phase: 0
+      },
+      {
+        id: 'violet-warden',
+        name: 'Violet Warden',
+        baseY: 392,
+        position: 605,
+        patrolStart: 330,
+        patrolEnd: 630,
+        direction: -1,
+        speed: 29,
+        color: '#c69aff',
+        state: 'Patrolling',
+        patrolOrigin: { x: 605, y: 392 },
+        investigationTarget: null,
+        returnTimer: 0,
+        detectionRadius: 72,
+        phase: 1.7
+      }
+    ],
+    particles: []
+  };
   let levelOneTutorialIndex = 0;
   const levelOneTutorialSteps = [
     {
@@ -288,6 +327,122 @@
     collectorSystem.warnings = [];
     collectorSystem.sparks = [];
     collectorSystem.feedback = null;
+    resetSentries();
+  }
+
+  function resetSentries() {
+    sentrySystem.sentries.forEach((sentry) => {
+      sentry.position = sentry.patrolOrigin.x;
+      sentry.direction = sentry.patrolOrigin.x <= sentry.patrolStart + 1 ? 1 : -1;
+      sentry.state = 'Patrolling';
+      sentry.investigationTarget = null;
+      sentry.returnTimer = 0;
+    });
+    sentrySystem.particles = [];
+  }
+
+  function notifySentryNoise(worldX, worldY, intensity = 1) {
+    if (activeLevel !== 2) return;
+    sentrySystem.sentries.forEach((sentry) => {
+      const sentryPosition = sentryPositionWorld(sentry);
+      const distance = Math.hypot(worldX - sentryPosition.x, worldY - sentryPosition.y);
+      if (distance <= sentry.detectionRadius * intensity) {
+        sentry.investigationTarget = { x: worldX, y: worldY };
+        sentry.state = sentry.state === 'Patrolling' ? 'Alert' : 'Investigating';
+        sentry.returnTimer = 2.4;
+      }
+    });
+  }
+
+  function sentryPositionWorld(sentry) {
+    return { x: sentry.position, y: sentry.baseY };
+  }
+
+  function updateSentries(deltaTime) {
+    if (activeLevel !== 2 || state !== GameState.PLAYING) return;
+    sentrySystem.sentries.forEach((sentry) => {
+      sentry.phase += deltaTime * (sentry.state === 'Patrolling' ? 2.2 : 4.8);
+
+      if (sentry.state === 'Patrolling') {
+        sentry.position += sentry.direction * sentry.speed * deltaTime;
+        if (sentry.position >= sentry.patrolEnd) {
+          sentry.position = sentry.patrolEnd;
+          sentry.direction = -1;
+        } else if (sentry.position <= sentry.patrolStart) {
+          sentry.position = sentry.patrolStart;
+          sentry.direction = 1;
+        }
+      } else if (sentry.state === 'Alert') {
+        sentry.state = 'Investigating';
+        sentry.returnTimer = 2.4;
+      } else if (sentry.state === 'Investigating' && sentry.investigationTarget) {
+        const target = sentry.investigationTarget;
+        sentry.position += Math.sign(target.x - sentry.position) * sentry.speed * 0.72 * deltaTime;
+        sentry.position = Math.max(sentry.patrolStart, Math.min(sentry.patrolEnd, sentry.position));
+        sentry.returnTimer -= deltaTime;
+        if (sentry.returnTimer <= 0) sentry.state = 'Returning';
+      } else if (sentry.state === 'Returning') {
+        const originDistance = sentry.patrolOrigin.x - sentry.position;
+        if (Math.abs(originDistance) < 3) {
+          sentry.position = sentry.patrolOrigin.x;
+          sentry.investigationTarget = null;
+          sentry.direction = originDistance <= 0 ? -1 : 1;
+          sentry.state = 'Patrolling';
+        } else {
+          sentry.position += Math.sign(originDistance) * sentry.speed * deltaTime;
+        }
+      }
+    });
+  }
+
+  function renderSentry(sentry) {
+    const pulse = reduceMotion ? 1 : 1 + Math.sin(sentry.phase) * 0.08;
+    const alert = sentry.state !== 'Patrolling';
+    context.save();
+    context.translate(sentry.position, sentry.baseY);
+    context.scale(pulse, pulse);
+
+    context.beginPath();
+    context.arc(0, 0, sentry.detectionRadius, 0, Math.PI * 2);
+    context.strokeStyle = alert ? 'rgba(255,112,112,.22)' : 'rgba(114,221,255,.08)';
+    context.setLineDash(alert ? [4, 7] : [2, 10]);
+    context.lineWidth = 1;
+    context.stroke();
+    context.setLineDash([]);
+
+    context.beginPath();
+    context.moveTo(-13, 10);
+    context.quadraticCurveTo(-18, -2, -10, -15);
+    context.lineTo(10, -15);
+    context.quadraticCurveTo(18, -2, 13, 10);
+    context.closePath();
+    context.fillStyle = sentry.state === 'Investigating' ? '#49324b' : '#2b3048';
+    context.fill();
+    context.strokeStyle = sentry.color;
+    context.lineWidth = 2;
+    context.shadowColor = sentry.color;
+    context.shadowBlur = alert ? 14 : 7;
+    context.stroke();
+
+    context.beginPath();
+    context.arc(-5, -6, 2.2, 0, Math.PI * 2);
+    context.arc(5, -6, 2.2, 0, Math.PI * 2);
+    context.fillStyle = alert ? '#ff6262' : sentry.color;
+    context.fill();
+    context.shadowBlur = alert ? 18 : 9;
+    context.fill();
+
+    context.shadowBlur = 0;
+    context.fillStyle = '#e8d9ae';
+    context.font = '7px monospace';
+    context.textAlign = 'center';
+    context.fillText(sentry.state.toUpperCase(), 0, 23);
+    context.restore();
+  }
+
+  function renderSentries() {
+    if (activeLevel !== 2) return;
+    sentrySystem.sentries.forEach(renderSentry);
   }
 
   function startLevelTwo() {
@@ -1035,6 +1190,7 @@
     renderCollectorRings(centerX, centerY);
     renderCentrifuge(centerX, centerY);
     renderOreParticles();
+    renderSentries();
 
     context.setLineDash([8, 10]);
     context.beginPath();
@@ -1438,6 +1594,7 @@
     updateSpeedHud();
     updateOreParticles(deltaTime);
     updateCollectorEffects(deltaTime);
+    updateSentries(deltaTime);
     if (activeLevel === 2) updateLevelTwo(deltaTime);
     else updateLevelOne(deltaTime);
     for (const axis of symmetrySystem.axes) {
@@ -1764,6 +1921,17 @@
         feedback: collectorSystem.feedback ? { ...collectorSystem.feedback } : null
       };
     },
+    getSentries() {
+      return sentrySystem.sentries.map((sentry) => ({
+        id: sentry.id,
+        name: sentry.name,
+        state: sentry.state,
+        position: sentry.position,
+        baseY: sentry.baseY,
+        detectionRadius: sentry.detectionRadius
+      }));
+    },
+    notifySentryNoise,
     releaseOre: releaseOreParticle,
     setCentrifugeMaximumSpeed(speed) {
       if (!Number.isFinite(speed)) return false;
