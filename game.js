@@ -87,6 +87,15 @@
     sparks: [],
     feedback: null
   };
+  const levelOne = {
+    title: 'Level 1 – First Spin',
+    target: 8,
+    elapsed: 0,
+    active: false,
+    completed: false,
+    spawnedTypes: ['ruby', 'sapphire', 'emerald', 'amethyst'],
+    startingCollected: 0
+  };
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduceMotion = reducedMotionQuery.matches;
 
@@ -134,8 +143,78 @@
 
     previousState = state;
     state = nextState;
+    if (nextState === GameState.PLAYING && previousState !== GameState.PAUSED) {
+      startLevelOne();
+    }
+    if (nextState === GameState.PAUSED) {
+      levelOne.active = false;
+    }
+    if (nextState === GameState.PLAYING && previousState === GameState.PAUSED) {
+      levelOne.active = !levelOne.completed;
+    }
     updateInterface();
     return true;
+  }
+
+  function resetLevelOne() {
+    levelOne.elapsed = 0;
+    levelOne.completed = false;
+    levelOne.startingCollected = 0;
+    orePhysics.particles = [];
+    orePhysics.nextId = 1;
+    orePhysics.releaseIndex = 0;
+    collectorSystem.collected = { ruby: 0, sapphire: 0, emerald: 0, amethyst: 0 };
+    collectorSystem.flashes = [];
+    collectorSystem.warnings = [];
+    collectorSystem.sparks = [];
+    collectorSystem.feedback = null;
+  }
+
+  function startLevelOne() {
+    resetLevelOne();
+    levelOne.active = true;
+    centrifugePhysics.controlledSpeed = 1.4;
+    centrifugePhysics.maximumAngularVelocity = centrifugePhysics.maximumControlledSpeed;
+  }
+
+  function getLevelOneCollectedCount() {
+    return levelOne.spawnedTypes.reduce(
+      (total, type) => total + (collectorSystem.collected[type] || 0),
+      0
+    );
+  }
+
+  function formatElapsed(elapsed) {
+    const minutes = Math.floor(elapsed / 60);
+    const seconds = Math.floor(elapsed % 60);
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function updateLevelOne(deltaTime) {
+    if (!levelOne.active || state !== GameState.PLAYING) return;
+    levelOne.elapsed += deltaTime;
+    const collected = getLevelOneCollectedCount();
+    updateLevelOneHud(collected);
+    if (collected >= levelOne.target && !levelOne.completed) {
+      levelOne.completed = true;
+      levelOne.active = false;
+      setState(GameState.LEVEL_COMPLETE);
+    }
+  }
+
+  function updateLevelOneHud(collected = getLevelOneCollectedCount()) {
+    const levelName = document.querySelector('#level-name');
+    const levelSubtitle = document.querySelector('#level-subtitle');
+    const progressValue = document.querySelector('#progress-value');
+    const progressFill = document.querySelector('#progress-fill');
+    const timerValue = document.querySelector('#timer-value');
+    const targetCaption = document.querySelector('#target-caption');
+    if (levelName) levelName.textContent = 'LEVEL 01';
+    if (levelSubtitle) levelSubtitle.textContent = levelOne.title;
+    if (progressValue) progressValue.textContent = `${collected} / ${levelOne.target}`;
+    if (progressFill) progressFill.style.width = `${Math.min(100, collected / levelOne.target * 100)}%`;
+    if (timerValue) timerValue.textContent = formatElapsed(levelOne.elapsed);
+    if (targetCaption) targetCaption.textContent = `Collect ${levelOne.target - collected} matching ores`;
   }
 
   function resizeCanvas() {
@@ -1194,6 +1273,7 @@
     updateSpeedHud();
     updateOreParticles(deltaTime);
     updateCollectorEffects(deltaTime);
+    updateLevelOne(deltaTime);
     for (const axis of symmetrySystem.axes) {
       const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
       if (Math.abs(difference) < 0.001) {
@@ -1284,7 +1364,16 @@
           </div>
         </section>`,
       [GameState.LEVEL_COMPLETE]: `
-        <section class="screen-panel"><div class="panel-kicker">EXPERIMENT COMPLETE</div><h2>Level Complete</h2><div class="panel-actions"><button class="primary-button" data-state-action="VICTORY">CONTINUE</button></div></section>`,
+        <section class="screen-panel">
+          <div class="panel-sigil">✧</div>
+          <div class="panel-kicker">LEVEL 1 COMPLETE</div>
+          <h2>Level 1 Complete!</h2>
+          <p>Ores collected: ${getLevelOneCollectedCount()} / ${levelOne.target}<br>Completion time: ${formatElapsed(levelOne.elapsed)}</p>
+          <div class="panel-actions">
+            <button class="primary-button" data-state-action="VICTORY">CONTINUE</button>
+            <button class="secondary-button" data-state-action="PLAYING">RESTART LEVEL 1</button>
+          </div>
+        </section>`,
       [GameState.GAME_OVER]: `
         <section class="screen-panel"><div class="panel-kicker">EXPERIMENT INTERRUPTED</div><h2>Game Over</h2><div class="panel-actions"><button class="primary-button" data-state-action="PLAYING">RETRY</button><button class="secondary-button" data-state-action="MENU">MENU</button></div></section>`,
       [GameState.VICTORY]: `
@@ -1321,6 +1410,12 @@
         );
       }
       if (actionTarget.dataset.action === 'release') releaseOreParticle();
+      if (actionTarget.dataset.action === 'restart') {
+        startLevelOne();
+        if (state !== GameState.PLAYING) setState(GameState.PLAYING);
+        updateInterface();
+      }
+      if (actionTarget.dataset.action === 'pause') setState(GameState.PAUSED);
     }
     const target = event.target.closest('[data-state-action]');
     if (!target) return;
@@ -1333,6 +1428,11 @@
 
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
+    }
+    if (!event.repeat && key === 'r') {
+      startLevelOne();
+      if (state !== GameState.PLAYING) setState(GameState.PLAYING);
+      updateInterface();
     }
     if (!event.repeat && key === ' ' && state === GameState.PLAYING) {
       releaseOreParticle();
