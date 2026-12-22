@@ -667,3 +667,85 @@ kbd { border-color: rgba(230,189,114,.42); color: var(--gold-bright); background
   .tutorial-highlight { grid-template-columns: 1fr; }
   .outcome-stats { grid-template-columns: 1fr; }
 }
+
+/* Stage 24 — stability and responsive containment */
+html,
+body {
+  overflow-x: hidden;
+}
+
+body {
+  overscroll-behavior: none;
+}
+
+#game-canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game-shell {
+  max-width: 1540px;
+}
+
+.hud,
+.screen-layer {
+  contain: layout paint;
+}
+
+@media (max-width: 980px) {
+  .stage {
+    min-height: clamp(480px, 70vh, 560px);
+  }
+}
+
+@media (max-width: 760px) {
+  .game-shell {
+    min-height: 100dvh;
+  }
+
+  .game-layout {
+    min-height: calc(100dvh - 72px);
+  }
+
+  .stage {
+    height: clamp(460px, calc(100dvh - 118px), 760px);
+    min-height: 460px;
+  }
+
+  .hud-top {
+    flex-wrap: nowrap;
+  }
+
+  .score-card {
+    display: none;
+  }
+
+  .hud-side {
+    max-height: calc(100% - 170px);
+  }
+
+  .control-dock {
+    max-width: calc(100% - 16px);
+  }
+}
+
+@media (max-width: 430px) {
+  .stage {
+    height: clamp(440px, calc(100dvh - 112px), 680px);
+    min-height: 440px;
+  }
+
+  .hud-top .progress-card {
+    display: none;
+  }
+
+  .hud-left,
+  .hud-right {
+    bottom: 85px;
+  }
+
+  .corner-actions {
+    bottom: 67px;
+  }
+}

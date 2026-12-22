@@ -699,7 +699,11 @@
 
   function drawRoundedRect(x, y, width, height, radius) {
     context.beginPath();
-    context.roundRect(x, y, width, height, radius);
+    if (typeof context.roundRect === 'function') {
+      context.roundRect(x, y, width, height, radius);
+      return;
+    }
+    context.rect(x, y, width, height);
   }
 
   function renderSoftLighting() {
@@ -2119,6 +2123,12 @@
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('resize', onResize);
+  const onVisibilityChange = () => {
+    if (document.hidden && state === GameState.PLAYING) {
+      setState(GameState.PAUSED);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -2210,6 +2220,7 @@
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       reducedMotionQuery.removeEventListener?.('change', onMotionPreferenceChange);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
