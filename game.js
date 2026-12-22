@@ -248,6 +248,12 @@
 
     previousState = state;
     state = nextState;
+    if (nextState === GameState.MENU) {
+      levelOne.active = false;
+      levelTwo.active = false;
+      orePhysics.particles = [];
+      input.keys.clear();
+    }
     if (nextState === GameState.PLAYING && previousState !== GameState.PAUSED) {
       if (activeLevel === 2) startLevelTwo();
       else startLevelOne();
@@ -262,6 +268,29 @@
     }
     updateInterface();
     return true;
+  }
+
+  function resetCentrifugeState() {
+    centrifugePhysics.angle = 0;
+    centrifugePhysics.angularVelocity = 0;
+    centrifugePhysics.controlledSpeed = activeLevel === 2 ? 2 : 1.4;
+    symmetrySystem.axes.forEach((axis, index) => {
+      const baseAngles = [0, Math.PI / 2, Math.PI];
+      axis.angle = baseAngles[index] || 0;
+      axis.targetAngle = axis.angle;
+    });
+    symmetrySystem.selectedIndex = 0;
+  }
+
+  function restartCurrentLevel() {
+    input.keys.clear();
+    resetCentrifugeState();
+    if (activeLevel === 2) {
+      startLevelTwo();
+    } else {
+      startLevelOne();
+    }
+    if (state !== GameState.PLAYING) setState(GameState.PLAYING);
   }
 
   function resetLevelOne() {
@@ -349,6 +378,8 @@
     collectorSystem.sparks = [];
     collectorSystem.feedback = null;
     resetSentries();
+    noiseSystem.level = 0;
+    noiseSystem.displayLevel = 0;
   }
 
   function resetSentries() {
@@ -1682,6 +1713,7 @@
   }
 
   function update(deltaTime) {
+    if (state === GameState.PAUSED) return;
     elapsedTime += deltaTime;
     const increaseSpeed = input.keys.has('w') || input.keys.has('ArrowUp');
     const decreaseSpeed = input.keys.has('s') || input.keys.has('ArrowDown');
@@ -1802,10 +1834,11 @@
         <section class="screen-panel">
           <div class="panel-sigil">Ⅱ</div>
           <div class="panel-kicker">EXPERIMENT ON HOLD</div>
-          <h2>Paused</h2>
+          <h2>GAME PAUSED</h2>
           <div class="panel-actions">
-            <button class="primary-button" data-state-action="PLAYING">RESUME</button>
-            <button class="secondary-button" data-state-action="LEVEL_SELECT">LEVEL SELECT</button>
+            <button class="primary-button" data-pause-action="resume">RESUME</button>
+            <button class="secondary-button" data-pause-action="restart">RESTART LEVEL</button>
+            <button class="secondary-button" data-pause-action="menu">MAIN MENU</button>
           </div>
         </section>`,
       [GameState.LEVEL_COMPLETE]: `
@@ -1877,6 +1910,13 @@
   }
 
   const onStateAction = (event) => {
+    const pauseTarget = event.target.closest('[data-pause-action]');
+    if (pauseTarget) {
+      if (pauseTarget.dataset.pauseAction === 'resume') setState(GameState.PLAYING);
+      if (pauseTarget.dataset.pauseAction === 'restart') restartCurrentLevel();
+      if (pauseTarget.dataset.pauseAction === 'menu') setState(GameState.MENU);
+      return;
+    }
     const levelTarget = event.target.closest('[data-level]');
     if (levelTarget) activeLevel = Number(levelTarget.dataset.level);
     const tutorialTarget = event.target.closest('[data-tutorial-action]');
@@ -1910,9 +1950,7 @@
       }
       if (actionTarget.dataset.action === 'release') releaseOreParticle();
       if (actionTarget.dataset.action === 'restart') {
-        startLevelOne();
-        if (state !== GameState.PLAYING) setState(GameState.PLAYING);
-        updateInterface();
+        restartCurrentLevel();
       }
       if (actionTarget.dataset.action === 'pause') setState(GameState.PAUSED);
     }
@@ -1923,15 +1961,17 @@
 
   const onKeyDown = (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (state === GameState.PAUSED) {
+      if (event.key === 'Escape' && !event.repeat) setState(GameState.PLAYING);
+      return;
+    }
     input.keys.add(key);
 
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) {
       event.preventDefault();
     }
     if (!event.repeat && key === 'r') {
-      startLevelOne();
-      if (state !== GameState.PLAYING) setState(GameState.PLAYING);
-      updateInterface();
+      restartCurrentLevel();
     }
     if (!event.repeat && key === ' ' && state === GameState.PLAYING) {
       releaseOreParticle();
@@ -1951,6 +1991,7 @@
   };
 
   const onPointerDown = (event) => {
+    if (state !== GameState.PLAYING) return;
     const rect = canvas.getBoundingClientRect();
     input.pointer.down = true;
     input.pointer.x = event.clientX - rect.left;
@@ -1983,7 +2024,7 @@
   };
 
   const onPointerMove = (event) => {
-    if (!input.pointer.down || !symmetrySystem.dragging) return;
+    if (state !== GameState.PLAYING || !input.pointer.down || !symmetrySystem.dragging) return;
     const rect = canvas.getBoundingClientRect();
     input.pointer.x = event.clientX - rect.left;
     input.pointer.y = event.clientY - rect.top;
