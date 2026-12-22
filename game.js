@@ -96,6 +96,16 @@
     spawnedTypes: ['ruby', 'sapphire', 'emerald', 'amethyst'],
     startingCollected: 0
   };
+  let activeLevel = 1;
+  const levelTwo = {
+    title: 'Level 2 – Dual Chaos',
+    target: 12,
+    timeLimit: 75,
+    elapsed: 0,
+    active: false,
+    completed: false,
+    lanes: { one: 0, two: 0 }
+  };
   let levelOneTutorialIndex = 0;
   const levelOneTutorialSteps = [
     {
@@ -189,13 +199,16 @@
     previousState = state;
     state = nextState;
     if (nextState === GameState.PLAYING && previousState !== GameState.PAUSED) {
-      startLevelOne();
+      if (activeLevel === 2) startLevelTwo();
+      else startLevelOne();
     }
     if (nextState === GameState.PAUSED) {
       levelOne.active = false;
+      levelTwo.active = false;
     }
     if (nextState === GameState.PLAYING && previousState === GameState.PAUSED) {
-      levelOne.active = !levelOne.completed;
+      if (activeLevel === 2) levelTwo.active = !levelTwo.completed;
+      else levelOne.active = !levelOne.completed;
     }
     updateInterface();
     return true;
@@ -260,6 +273,64 @@
     if (progressFill) progressFill.style.width = `${Math.min(100, collected / levelOne.target * 100)}%`;
     if (timerValue) timerValue.textContent = formatElapsed(levelOne.elapsed);
     if (targetCaption) targetCaption.textContent = `Collect ${levelOne.target - collected} matching ores`;
+  }
+
+  function resetLevelTwo() {
+    levelTwo.elapsed = 0;
+    levelTwo.completed = false;
+    levelTwo.lanes = { one: 0, two: 0 };
+    orePhysics.particles = [];
+    orePhysics.nextId = 1;
+    orePhysics.releaseIndex = 0;
+    collectorSystem.collected = { ruby: 0, sapphire: 0, emerald: 0, amethyst: 0 };
+    collectorSystem.flashes = [];
+    collectorSystem.warnings = [];
+    collectorSystem.sparks = [];
+    collectorSystem.feedback = null;
+  }
+
+  function startLevelTwo() {
+    resetLevelTwo();
+    levelTwo.active = true;
+    centrifugePhysics.controlledSpeed = 2;
+  }
+
+  function getLevelTwoCollectedCount() {
+    return levelOne.spawnedTypes.reduce(
+      (total, type) => total + (collectorSystem.collected[type] || 0),
+      0
+    );
+  }
+
+  function updateLevelTwo(deltaTime) {
+    if (!levelTwo.active || state !== GameState.PLAYING) return;
+    levelTwo.elapsed += deltaTime;
+    const collected = getLevelTwoCollectedCount();
+    updateLevelTwoHud(collected);
+    if (collected >= levelTwo.target && !levelTwo.completed) {
+      levelTwo.completed = true;
+      levelTwo.active = false;
+      setState(GameState.LEVEL_COMPLETE);
+    } else if (levelTwo.elapsed >= levelTwo.timeLimit && !levelTwo.completed) {
+      levelTwo.active = false;
+      setState(GameState.GAME_OVER);
+    }
+  }
+
+  function updateLevelTwoHud(collected = getLevelTwoCollectedCount()) {
+    const remaining = Math.max(0, levelTwo.timeLimit - levelTwo.elapsed);
+    const levelName = document.querySelector('#level-name');
+    const levelSubtitle = document.querySelector('#level-subtitle');
+    const progressValue = document.querySelector('#progress-value');
+    const progressFill = document.querySelector('#progress-fill');
+    const timerValue = document.querySelector('#timer-value');
+    const targetCaption = document.querySelector('#target-caption');
+    if (levelName) levelName.textContent = 'LEVEL 02';
+    if (levelSubtitle) levelSubtitle.textContent = levelTwo.title;
+    if (progressValue) progressValue.textContent = `${collected} / ${levelTwo.target}`;
+    if (progressFill) progressFill.style.width = `${Math.min(100, collected / levelTwo.target * 100)}%`;
+    if (timerValue) timerValue.textContent = formatElapsed(remaining);
+    if (targetCaption) targetCaption.textContent = `Lane I ${levelTwo.lanes.one} · Lane II ${levelTwo.lanes.two} · ${levelTwo.target - collected} remain`;
   }
 
   function resizeCanvas() {
@@ -814,6 +885,20 @@
 
     context.save();
     context.translate(centerX, centerY);
+    context.save();
+    context.beginPath();
+    context.arc(0, 0, collectorSystem.outerRadius + 13, -Math.PI * 0.5, Math.PI * 0.5);
+    context.strokeStyle = 'rgba(114,221,255,.55)';
+    context.lineWidth = 3;
+    context.setLineDash([5, 5]);
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, collectorSystem.outerRadius + 13, Math.PI * 0.5, Math.PI * 1.5);
+    context.strokeStyle = 'rgba(189,114,255,.55)';
+    context.lineWidth = 3;
+    context.stroke();
+    context.setLineDash([]);
+    context.restore();
     collectorSystem.sectors.forEach((sector, index) => {
       const startAngle = sector.angle - sectorSize * 0.42;
       const endAngle = sector.angle + sectorSize * 0.42;
@@ -970,9 +1055,12 @@
   function releaseOreParticle() {
     if (state !== GameState.PLAYING || orePhysics.particles.length >= orePhysics.maximumActive) return false;
     const types = Object.keys(oreTypes);
-    const typeName = types[orePhysics.releaseIndex % types.length];
+    const typeName = activeLevel === 2
+      ? types[(Math.floor(orePhysics.releaseIndex / 2) * 3 + orePhysics.releaseIndex) % types.length]
+      : types[orePhysics.releaseIndex % types.length];
     orePhysics.releaseIndex += 1;
     const type = oreTypes[typeName];
+    const lane = activeLevel === 2 ? (orePhysics.releaseIndex % 2 === 0 ? 2 : 1) : 1;
     const axisAngle = getSelectedWorldAxisAngle();
     const offset = ((orePhysics.releaseIndex % 3) - 1) * 0.12;
     const angle = axisAngle + offset;
@@ -986,6 +1074,7 @@
       oreType: typeName,
       mass: type.mass,
       active: true,
+      lane,
       trail: []
     });
     updateParticleCount();
@@ -1120,6 +1209,9 @@
     if (sector.oreType === particle.oreType) {
       particle.collected = true;
       collectorSystem.collected[particle.oreType] += 1;
+      if (activeLevel === 2) {
+        levelTwo.lanes[particle.lane === 1 ? 'one' : 'two'] += 1;
+      }
       createCollectorSparkles(particle, matchedSector);
       collectorSystem.flashes.push({ sectorIndex: matchedSector, life: 0.5 });
       collectorSystem.feedback = {
@@ -1318,7 +1410,8 @@
     updateSpeedHud();
     updateOreParticles(deltaTime);
     updateCollectorEffects(deltaTime);
-    updateLevelOne(deltaTime);
+    if (activeLevel === 2) updateLevelTwo(deltaTime);
+    else updateLevelOne(deltaTime);
     for (const axis of symmetrySystem.axes) {
       const difference = shortestAngleDistance(axis.angle, axis.targetAngle);
       if (Math.abs(difference) < 0.001) {
@@ -1375,8 +1468,8 @@
           <div class="panel-kicker">CHOOSE EXPERIMENT</div>
           <h2>Level Select</h2>
           <div class="level-list">
-            <button class="level-option" data-state-action="TUTORIAL"><span><b>THE QUIET BLOOM</b><small>Guided experiment</small></span><span class="level-number">01</span></button>
-            <button class="level-option" data-state-action="TUTORIAL"><span><b>THE WATCHFUL GLASS</b><small>Advanced experiment</small></span><span class="level-number">02</span></button>
+            <button class="level-option" data-level="1" data-state-action="TUTORIAL"><span><b>THE QUIET BLOOM</b><small>Level 1 – First Spin</small></span><span class="level-number">01</span></button>
+            <button class="level-option" data-level="2" data-state-action="PLAYING"><span><b>THE WATCHFUL GLASS</b><small>Level 2 – Dual Chaos</small></span><span class="level-number">02</span></button>
           </div>
           <div class="panel-actions"><button class="secondary-button" data-state-action="MENU">BACK</button></div>
         </section>`,
@@ -1395,12 +1488,12 @@
       [GameState.LEVEL_COMPLETE]: `
         <section class="screen-panel">
           <div class="panel-sigil">✧</div>
-          <div class="panel-kicker">LEVEL 1 COMPLETE</div>
-          <h2>Level 1 Complete!</h2>
-          <p>Ores collected: ${getLevelOneCollectedCount()} / ${levelOne.target}<br>Completion time: ${formatElapsed(levelOne.elapsed)}</p>
+          <div class="panel-kicker">${activeLevel === 2 ? 'LEVEL 2 COMPLETE' : 'LEVEL 1 COMPLETE'}</div>
+          <h2>${activeLevel === 2 ? 'Level 2 Complete!' : 'Level 1 Complete!'}</h2>
+          <p>Ores collected: ${activeLevel === 2 ? getLevelTwoCollectedCount() : getLevelOneCollectedCount()} / ${activeLevel === 2 ? levelTwo.target : levelOne.target}<br>Completion time: ${formatElapsed(activeLevel === 2 ? levelTwo.elapsed : levelOne.elapsed)}</p>
           <div class="panel-actions">
-            <button class="primary-button" data-state-action="VICTORY">CONTINUE</button>
-            <button class="secondary-button" data-state-action="PLAYING">RESTART LEVEL 1</button>
+            <button class="primary-button" data-state-action="${activeLevel === 2 ? 'LEVEL_SELECT' : 'VICTORY'}">${activeLevel === 2 ? 'FINISH' : 'CONTINUE'}</button>
+            <button class="secondary-button" data-state-action="PLAYING">RESTART LEVEL ${activeLevel}</button>
           </div>
         </section>`,
       [GameState.GAME_OVER]: `
@@ -1461,6 +1554,8 @@
   }
 
   const onStateAction = (event) => {
+    const levelTarget = event.target.closest('[data-level]');
+    if (levelTarget) activeLevel = Number(levelTarget.dataset.level);
     const tutorialTarget = event.target.closest('[data-tutorial-action]');
     if (tutorialTarget) {
       const action = tutorialTarget.dataset.tutorialAction;
