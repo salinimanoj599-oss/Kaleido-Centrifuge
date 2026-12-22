@@ -265,6 +265,153 @@
     context.restore();
   }
 
+  function renderRoseWindow(centerX, centerY) {
+    const outerRadius = 188;
+    const glassColors = [
+      'rgba(118, 38, 74, 0.72)',
+      'rgba(43, 91, 171, 0.68)',
+      'rgba(40, 128, 91, 0.68)',
+      'rgba(111, 68, 163, 0.72)',
+      'rgba(205, 158, 68, 0.62)',
+      'rgba(48, 158, 181, 0.64)'
+    ];
+    const motionTime = reduceMotion ? 0 : elapsedTime;
+    const gentleRotation = motionTime * 0.018;
+    const illumination = reduceMotion ? 0.5 : 0.48 + Math.sin(motionTime * 0.72) * 0.08;
+
+    context.save();
+    context.translate(centerX, centerY);
+
+    context.beginPath();
+    context.arc(0, 0, outerRadius + 7, 0, Math.PI * 2);
+    context.strokeStyle = 'rgba(247, 207, 124, 0.82)';
+    context.lineWidth = 7;
+    context.shadowColor = 'rgba(230, 189, 114, 0.48)';
+    context.shadowBlur = 16;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.beginPath();
+    context.arc(0, 0, outerRadius + 15, 0, Math.PI * 2);
+    context.strokeStyle = 'rgba(167, 140, 255, 0.34)';
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.beginPath();
+    context.arc(0, 0, outerRadius - 3, 0, Math.PI * 2);
+    context.fillStyle = '#17152e';
+    context.fill();
+
+    context.save();
+    context.rotate(gentleRotation);
+    const sectionCount = 16;
+    const sectorAngle = (Math.PI * 2) / sectionCount;
+    for (let index = 0; index < sectionCount; index += 1) {
+      const start = index * sectorAngle;
+      const end = start + sectorAngle;
+
+      context.beginPath();
+      context.moveTo(0, 0);
+      context.arc(0, 0, outerRadius - 8, start, end);
+      context.closePath();
+      context.fillStyle = glassColors[index % glassColors.length];
+      context.globalAlpha = illumination;
+      context.shadowColor = glassColors[index % glassColors.length];
+      context.shadowBlur = index % 4 === 0 ? 9 : 3;
+      context.fill();
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+      context.strokeStyle = 'rgba(245, 215, 153, 0.64)';
+      context.lineWidth = 1.3;
+      context.stroke();
+
+      context.save();
+      context.rotate(start + sectorAngle * 0.5);
+      context.beginPath();
+      context.moveTo(58, 0);
+      context.lineTo(outerRadius - 9, -sectorAngle * 18);
+      context.lineTo(outerRadius - 9, sectorAngle * 18);
+      context.closePath();
+      context.fillStyle = glassColors[(index + 2) % glassColors.length];
+      context.globalAlpha = 0.62;
+      context.fill();
+      context.globalAlpha = 1;
+      context.strokeStyle = 'rgba(255, 226, 165, 0.48)';
+      context.lineWidth = 1;
+      context.stroke();
+
+      context.beginPath();
+      context.moveTo(58, 0);
+      context.quadraticCurveTo(105, -28, outerRadius - 18, 0);
+      context.quadraticCurveTo(105, 28, 58, 0);
+      context.closePath();
+      context.strokeStyle = 'rgba(114, 221, 255, 0.22)';
+      context.stroke();
+      context.restore();
+    }
+
+    context.restore();
+
+    context.save();
+    context.rotate(-gentleRotation * 0.52);
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (Math.PI * 2 * index) / 8;
+      context.beginPath();
+      context.moveTo(Math.cos(angle) * 30, Math.sin(angle) * 30);
+      context.quadraticCurveTo(
+        Math.cos(angle + 0.22) * 74,
+        Math.sin(angle + 0.22) * 74,
+        Math.cos(angle) * 112,
+        Math.sin(angle) * 112
+      );
+      context.quadraticCurveTo(
+        Math.cos(angle - 0.22) * 74,
+        Math.sin(angle - 0.22) * 74,
+        Math.cos(angle) * 30,
+        Math.sin(angle) * 30
+      );
+      context.closePath();
+      context.fillStyle = glassColors[(index + 4) % glassColors.length];
+      context.globalAlpha = 0.38;
+      context.fill();
+      context.globalAlpha = 1;
+      context.strokeStyle = 'rgba(255, 226, 165, 0.42)';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+    context.restore();
+
+    for (let ring = 0; ring < 3; ring += 1) {
+      context.beginPath();
+      context.arc(0, 0, 48 + ring * 24, 0, Math.PI * 2);
+      context.strokeStyle = ring === 1
+        ? 'rgba(114, 221, 255, 0.38)'
+        : 'rgba(230, 189, 114, 0.32)';
+      context.lineWidth = ring === 0 ? 3 : 1;
+      context.stroke();
+    }
+
+    context.beginPath();
+    context.arc(0, 0, 24, 0, Math.PI * 2);
+    context.fillStyle = '#2a243d';
+    context.fill();
+    context.strokeStyle = '#e9c879';
+    context.lineWidth = 4;
+    context.shadowColor = '#72ddff';
+    context.shadowBlur = 14;
+    context.stroke();
+    context.shadowBlur = 0;
+
+    context.beginPath();
+    context.arc(0, 0, 8, 0, Math.PI * 2);
+    context.fillStyle = '#ffe7ad';
+    context.shadowColor = '#ffe7ad';
+    context.shadowBlur = 18;
+    context.fill();
+
+    context.restore();
+  }
+
   function renderGameArea() {
     context.save();
     context.translate(viewport.offsetX, viewport.offsetY);
@@ -279,6 +426,8 @@
     context.strokeStyle = 'rgba(230, 189, 114, 0.58)';
     context.lineWidth = 3;
     context.stroke();
+
+    renderRoseWindow(centerX, centerY);
 
     context.setLineDash([8, 10]);
     context.beginPath();
